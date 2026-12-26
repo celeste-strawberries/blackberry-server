@@ -10,7 +10,7 @@ This Django service reads current data from Azure SQL, applies the five locally 
 4. BO1's K-Modes pickle is exported from its notebook. Train/export BO2–BO5 from the configured Azure DW with `uv run --project . --no-sync python -m models.train_artifacts --bos 2 3 4 5`. This uses read-only warehouse queries and writes local pickle files under `models/artifacts/`; the artifacts are intentionally Git-ignored.
 5. Start the service with `uv run --project . --no-sync python manage.py runserver 127.0.0.1:8000`.
 
-BO2 assigns current KSI points to the nearest fitted DBSCAN core point within `eps`; this is a documented inference extension, not a full DBSCAN refit. BO3 evaluates the saved model on the 2024 one-step holdout using observed prior-month features; the DW does not contain the notebook's full historical series. BO4 assigns current vehicle rows with the saved nearest-neighbor extension because Ward CAH has no native `predict`. BO5 reports page-level performance on the 2024 holdout; the notebook's reference metrics used a balanced sample, while page metrics reflect the selected DW rows. These are evaluation/test routes, not yet connected to the PBIP model.
+BO2 assigns current KSI points to the nearest fitted DBSCAN core point within `eps`; this is a documented inference extension, not a full DBSCAN refit. BO3 evaluates the saved model on the 2024 one-step holdout using observed prior-month features; the DW does not contain the notebook's full historical series. BO4 assigns current vehicle rows with the saved nearest-neighbor extension because Ward CAH has no native `predict`. BO5 reports page-level performance on the 2024 holdout; the notebook's reference metrics used a balanced sample, while page metrics reflect the selected DW rows. Power Query imports for these routes are now defined in the PBIP model; a complete Power BI Desktop refresh has not yet been verified.
 
 The planned MLOps flow is separate from Power BI refresh: detect a new monthly DW load, train a versioned candidate, run data/schema and model-quality checks, then notify the owner with the metrics and a suggested review checklist. Promotion/redeployment should wait for human approval and retain the previous artifact for rollback. No automatic retraining notification or promotion job is implemented yet.
 
@@ -28,7 +28,17 @@ Paged endpoints return `next_page`; continue until it is `null`. Use `page_size`
 
 ## Power BI
 
-The PBIP model uses `BlackberryApiBaseUrl` (local default `http://127.0.0.1:8000`) and follows `next_page` to import scored rows during refresh. In Power BI Desktop, refresh while the local service is running and choose **Anonymous** only for local debug. For a deployed HTTPS endpoint, update the Power Query parameter and configure **Basic** credentials in Power BI's data-source settings; credentials are not embedded in the report.
+The PBIP model uses `BlackberryApiBaseUrl` (local default `http://127.0.0.1:8000`) and imports the five BO outputs at semantic-model refresh:
+
+| BO | Imported table | Existing report model retained |
+| --- | --- | --- |
+| BO1 | `ML_BO1_KModes_Scored` | K-Modes and existing council archetype outputs |
+| BO2 | `ML_BO2_DBSCAN_Scored` | Existing hotspot tables and council risk score |
+| BO3 | `ML_BO3_ExtraTrees_Holdout` | Existing SARIMA forecast table |
+| BO4 | `ML_BO4_Ward_Clusters` | Existing Apriori association rules |
+| BO5 | `ML_BO5_XGBoost_Holdout` | Existing descriptive attendance pages |
+
+Paged endpoints follow `next_page`. In Power BI Desktop, refresh while the local service is running and choose **Anonymous** only for local debug. For a deployed HTTPS endpoint, update the Power Query parameter and configure **Basic** credentials in Power BI's data-source settings; credentials are not embedded in the report.
 
 The imported score table updates at semantic-model refresh, not on every slicer interaction. A local endpoint is reachable only from Power BI Desktop on the same machine; Power BI Service needs a deployed, reachable HTTPS endpoint and suitable network/auth configuration. For production, deploy the WSGI app with environment-based settings, Python/ODBC versions matching the model artifact, and read-only Azure SQL identity. Do not set the DW source to Public to work around privacy checks.
 
