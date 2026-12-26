@@ -1,0 +1,213 @@
+from unittest.mock import patch
+
+import pyodbc
+from django.test import SimpleTestCase, override_settings
+
+from api.bo1 import _connection_string
+
+
+class AzureConnectionStringTests(SimpleTestCase):
+    @override_settings(
+        AZURE_SQL_HOST="dw-project-bg.database.windows.net",
+        AZURE_SQL_DATABASE="DW_RoadSafety",
+        AZURE_SQL_DRIVER="ODBC Driver 18 for SQL Server",
+        AZURE_SQL_AUTH_MODE="ActiveDirectoryIntegrated",
+    )
+    def test_integrated_auth_uses_a_supported_odbc_mode(self):
+        connection_string = _connection_string()
+
+        self.assertIn("Authentication=ActiveDirectoryIntegrated", connection_string)
+        self.assertNotIn("ActiveDirectoryDefault", connection_string)
+
+    @override_settings(
+        AZURE_SQL_AUTH_MODE="SqlPassword",
+        AZURE_SQL_USERNAME="",
+        AZURE_SQL_PASSWORD="",
+    )
+    def test_sql_password_auth_requires_credentials(self):
+        with self.assertRaisesRegex(RuntimeError, "requires AZURE_SQL_USERNAME"):
+            _connection_string()
+
+
+class ApiEndpointTests(SimpleTestCase):
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    def test_health_endpoint_is_live(self):
+        response = self.client.get("/healthz")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ok")
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    def test_invalid_page_is_rejected_before_database_access(self):
+        response = self.client.get("/api/v1/bo1/scenarios/?page=0")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("page must be between", response.json()["detail"])
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.score_bo1_page", side_effect=pyodbc.Error("DW unavailable"))
+    def test_database_failure_is_returned_as_service_unavailable(self, _score_page):
+        response = self.client.get("/api/v1/bo1/scenarios/")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "Azure SQL query failed.")
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    def test_each_model_test_page_renders(self):
+        for business_object in range(1, 6):
+            with self.subTest(business_object=business_object):
+                response = self.client.get(f"/test/{business_object}/")
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "blackberry-logo.png")
+                self.assertContains(response, "<svg")
+                self.assertContains(response, "Current system state")
+                self.assertContains(response, "Run test")
+                self.assertContains(response, "Run model test")
+                self.assertContains(response, "Response time")
+                self.assertContains(response, "elapsed")
+                self.assertContains(response, "MLOps lifecycle")
+                self.assertContains(response, "blackberry-logo.png")
+                self.assertContains(response, "drift")
+                self.assertContains(response, "Credentials stay server-side")
+                self.assertContains(response, "/test/run/")
+                self.assertNotContains(response, 'id="api-password"')
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.build_mlops_snapshot")
+    def test_test_overview_routes_show_model_options_and_readiness(self, build_snapshot):
+        build_snapshot.side_effect = lambda _business_object, _result, _duration: {
+            "training": {"model": "Test model"},
+            "packaging": {
+                "runtime_compatibility": "Match",
+                "status": "Artifact present",
+                "file": "test.pkl",
+            },
+        }
+
+        response = self.client.get("/test")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Road safety model test bench")
+        self.assertContains(response, "5 / 5")
+        self.assertContains(response, "Present and runtime-matched")
+        self.assertContains(response, "Current system state")
+        self.assertContains(response, "MLOps lifecycle")
+        self.assertContains(response, "/test/5/?run=1")
+        build_snapshot.assert_called()
+        self.assertEqual(build_snapshot.call_count, 5)
+        self.assertEqual(self.client.get("/").status_code, 302)
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.build_mlops_snapshot")
+    def test_overview_marks_missing_artifact_for_review(self, build_snapshot):
+        def snapshot_for_bo(business_object, _result, _duration):
+            if business_object == 2:
+                raise FileNotFoundError("missing artifact")
+            return {
+                "training": {"model": "Test model"},
+                "packaging": {
+                    "runtime_compatibility": "Match",
+                    "status": "Artifact present",
+                    "file": "test.pkl",
+                },
+            }
+
+        build_snapshot.side_effect = snapshot_for_bo
+        response = self.client.get("/test/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Configured artifact is missing")
+        self.assertContains(response, "Not checked")
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.score_bo2_page", return_value={"algorithm": "DBSCAN", "results": []})
+    def test_bo2_endpoint_passes_page_and_year_filters(self, score_page):
+        response = self.client.get(
+            "/api/v1/bo2/hotspots/?page=2&page_size=50&from_year=2021&to_year=2024"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        score_page.assert_called_once_with(2, 50, 2021, 2024)
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch(
+        "api.views.score_bo3_holdout",
+        return_value={"algorithm": "Extra Trees", "results": []},
+    )
+    def test_bo3_endpoint_returns_holdout_scorer_response(self, score_holdout):
+        response = self.client.get("/api/v1/bo3/forecast-performance/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["algorithm"], "Extra Trees")
+        self.assertNotIn("mlops", response.json())
+        score_holdout.assert_called_once_with()
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.score_bo4_page", return_value={"algorithm": "Ward CAH", "results": []})
+    def test_bo4_endpoint_passes_page_and_year_filters(self, score_page):
+        response = self.client.get(
+            "/api/v1/bo4/clusters/?page=1&page_size=25&from_year=2020&to_year=2023"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        score_page.assert_called_once_with(1, 25, 2020, 2023)
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch(
+        "api.views.score_bo5_holdout_page",
+        return_value={"algorithm": "XGBoost", "results": []},
+    )
+    def test_bo5_endpoint_passes_page_settings(self, score_page):
+        response = self.client.get("/api/v1/bo5/attendance-performance/?page=3&page_size=40")
+
+        self.assertEqual(response.status_code, 200)
+        score_page.assert_called_once_with(3, 40)
+
+    @override_settings(DEBUG=False, API_USERNAME="model-user", API_PASSWORD="model-password")
+    def test_test_page_api_request_gets_json_auth_error_without_browser_challenge(self):
+        response = self.client.get(
+            "/api/v1/bo3/forecast-performance/",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("WWW-Authenticate", response)
+
+    @override_settings(DEBUG=True, API_USERNAME="model-user", API_PASSWORD="model-password")
+    @patch(
+        "api.views.score_bo3_holdout",
+        return_value={"algorithm": "Extra Trees", "results": []},
+    )
+    @patch(
+        "api.views.build_mlops_snapshot",
+        return_value={"monitoring": {"status": "Basic", "server_processing_ms": 0}},
+    )
+    def test_local_test_runner_includes_mlops_without_browser_auth(self, build_snapshot, score_holdout):
+        response = self.client.get("/test/run/3/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["algorithm"], "Extra Trees")
+        self.assertEqual(response.json()["mlops"]["monitoring"]["status"], "Basic")
+        self.assertGreaterEqual(response.json()["mlops"]["monitoring"]["server_processing_ms"], 0)
+        score_holdout.assert_called_once_with()
+        build_snapshot.assert_called_once_with(3, {"algorithm": "Extra Trees", "results": []}, 0.0)
+
+    @override_settings(DEBUG=True, API_USERNAME="model-user", API_PASSWORD="model-password")
+    @patch("api.views.score_bo3_holdout", side_effect=RuntimeError("DW aggregation failed"))
+    def test_local_test_runner_shows_the_actual_scoring_error(self, _score_holdout):
+        response = self.client.get("/test/run/3/")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("DW aggregation failed", response.json()["detail"])
+
+    @override_settings(DEBUG=False, API_USERNAME="model-user", API_PASSWORD="model-password")
+    def test_local_test_runner_is_disabled_outside_debug_mode(self):
+        response = self.client.get("/test/run/3/")
+
+        self.assertEqual(response.status_code, 404)
+
+    @override_settings(DEBUG=False)
+    def test_test_overview_is_disabled_outside_debug_mode(self):
+        self.assertEqual(self.client.get("/test/").status_code, 404)

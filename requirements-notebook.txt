@@ -1,0 +1,8 @@
+-r requirements.txt
+matplotlib>=3.9,<4
+openpyxl>=3.1,<4
+scipy>=1.14,<2
+seaborn>=0.13,<1
+statsmodels>=0.14,<1
+xgboost>=2.1,<4
+yellowbrick>=1.5,<2

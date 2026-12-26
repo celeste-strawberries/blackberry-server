@@ -1,0 +1,73 @@
+{% load static %}
+<aside class="sidebar">
+  <div class="sidebar-heading">
+    <a class="brand" href="/test/">
+      <img class="brand-logo" src="{% static 'api/blackberry-logo.png' %}" alt="Blackberry">
+    </a>
+    <button class="menu-toggle" id="sidebar-toggle" type="button" aria-expanded="true" aria-controls="sidebar-content">Menu &amp; status</button>
+  </div>
+
+  <div class="sidebar-content" id="sidebar-content">
+    <nav class="side-nav" aria-label="Model operations">
+    <p class="nav-caption">Workspace</p>
+    <a class="nav-link overview-link" href="/test/" {% if is_dashboard %}aria-current="page"{% endif %}>
+      <span class="nav-icon">{% include "api/model_icon.html" with business_object=None %}</span>
+      <span><strong>Overview</strong><small>System status and options</small></span>
+    </a>
+
+    <p class="nav-caption">Business objectives</p>
+    {% for page in nav_pages %}
+      <div class="nav-model">
+        <a class="nav-link model-link" href="/test/{{ page.business_object }}/" {% if page.business_object == business_object %}aria-current="page"{% endif %}>
+          <span class="nav-icon">{% include "api/model_icon.html" with business_object=page.business_object %}</span>
+          <span><strong>{{ page.menu_label }}</strong><small>{{ page.menu_description }}</small></span>
+        </a>
+        <a class="quick-run" href="/test/{{ page.business_object }}/?run=1" aria-label="Run BO{{ page.business_object }} test">Run</a>
+      </div>
+    {% endfor %}
+    </nav>
+
+    <nav class="page-nav" aria-label="Current page sections">
+    <p class="nav-caption">On this page</p>
+    {% if is_dashboard %}
+      <a href="#current-status">Current status</a>
+      <a href="#business-objects">Model options</a>
+      <a href="#lifecycle">MLOps lifecycle</a>
+    {% else %}
+      <a href="#run-test">Run test</a>
+      <a href="#performance">Performance</a>
+      <a href="#mlops-lifecycle">MLOps status</a>
+      <a href="#scored-rows">Scored rows</a>
+    {% endif %}
+    </nav>
+
+    <section class="sidebar-state" aria-labelledby="sidebar-state-title">
+    <p class="nav-caption" id="sidebar-state-title">Current system state</p>
+    <div class="state-line"><span>Access</span><strong>Local only</strong></div>
+    <div class="state-line"><span>Data source</span><strong>Azure DW · read-only</strong></div>
+    <div class="state-line"><span>Models</span><strong>Existing PKLs · no retraining</strong></div>
+    <div class="state-line"><span>Power BI</span><strong>Not connected</strong></div>
+    <div class="state-line"><span>Drift checks</span><strong>Not implemented</strong></div>
+    <p class="sidebar-note">DW connectivity and live scoring are checked only when a model test is run. No run history is persisted.</p>
+    </section>
+  </div>
+</aside>
+<script>
+  const sidebarToggle = document.getElementById("sidebar-toggle");
+  const sidebarContent = document.getElementById("sidebar-content");
+  let isMobileMenu = window.matchMedia("(max-width: 900px)").matches;
+  sidebarContent.hidden = isMobileMenu;
+  sidebarToggle.setAttribute("aria-expanded", String(!isMobileMenu));
+  sidebarToggle.addEventListener("click", () => {
+    sidebarContent.hidden = !sidebarContent.hidden;
+    sidebarToggle.setAttribute("aria-expanded", String(!sidebarContent.hidden));
+  });
+  window.addEventListener("resize", () => {
+    const isMobileNow = window.matchMedia("(max-width: 900px)").matches;
+    if (isMobileNow !== isMobileMenu) {
+      isMobileMenu = isMobileNow;
+      sidebarContent.hidden = isMobileNow;
+      sidebarToggle.setAttribute("aria-expanded", String(!isMobileNow));
+    }
+  });
+</script>

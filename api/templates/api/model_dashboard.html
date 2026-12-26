@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model operations · Blackberry</title>
+  <style>
+    :root { color-scheme: dark; --bg: #10141c; --panel: #191f2b; --line: #2c3545; --text: #edf2f8; --muted: #aab6c6; --accent: #93d6c2; --bad: #ff9e9e; --warn: #f2cf84; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", sans-serif; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .app-shell { min-height: 100vh; display: grid; grid-template-columns: 286px minmax(0, 1fr); }
+    .sidebar { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; padding: 22px 16px; overflow-y: auto; background: #141a24; border-right: 1px solid var(--line); }
+    .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 3px 8px 22px; color: var(--text); font-size: 17px; font-weight: 700; }
+    .brand:hover { text-decoration: none; }
+    .brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; letter-spacing: .13em; }
+    .brand-mark { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 11px; background: var(--accent); color: #10211d; font-size: 12px; }
+    .side-nav { display: grid; gap: 5px; }
+    .nav-caption { margin: 18px 8px 5px; color: #7f8da0; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    .nav-link { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 9px; border: 1px solid transparent; border-radius: 9px; color: var(--text); }
+    .nav-link:hover, .nav-link[aria-current="page"] { border-color: #344356; background: #1d2735; text-decoration: none; }
+    .nav-link[aria-current="page"] .nav-icon { background: var(--accent); color: #10211d; }
+    .nav-link strong, .nav-link small { display: block; }
+    .nav-link strong { font-size: 12px; }
+    .nav-link small { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .nav-icon { display: grid; flex: 0 0 31px; height: 31px; place-items: center; border-radius: 8px; background: #283344; color: var(--accent); font-size: 10px; font-weight: 700; }
+    .nav-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+    .nav-model .nav-link { min-width: 0; }
+    .quick-run { padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; font-size: 10px; }
+    .quick-run:hover { background: #283344; text-decoration: none; }
+    .page-nav { display: grid; gap: 6px; margin-top: 6px; padding: 0 9px; }
+    .page-nav a { color: var(--muted); font-size: 11px; }
+    .page-nav a:hover { color: var(--accent); }
+    .sidebar-state { margin-top: auto; padding: 7px 10px 0; }
+    .sidebar-state .nav-caption { margin-left: 0; }
+    .state-line { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid #283140; font-size: 11px; }
+    .state-line span { color: var(--muted); }
+    .state-line strong { max-width: 58%; text-align: right; font-size: 10px; }
+    .sidebar-note { margin: 10px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+    .menu-toggle { display: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #1d2735; color: var(--text); font: inherit; font-size: 12px; }
+    .main-content { min-width: 0; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px max(22px, calc((100% - 1220px) / 2)); border-bottom: 1px solid var(--line); background: #141a24; color: var(--muted); font-size: 12px; }
+    .topbar strong { color: var(--text); }
+    main { width: min(1220px, calc(100% - 40px)); margin: 28px auto 64px; }
+    .page-kicker { margin: 0; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(28px, 4vw, 40px); }
+    h2 { margin: 0 0 14px; font-size: 18px; }
+    h3 { margin: 0; font-size: 16px; }
+    p, .muted { color: var(--muted); }
+    .panel { margin: 18px 0; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+    .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 11px; margin-top: 18px; }
+    .status-card { min-height: 105px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #141a24; }
+    .status-card span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+    .status-card strong { display: block; margin-top: 7px; font-size: 15px; }
+    .model-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 13px; }
+    .model-card { display: flex; flex-direction: column; min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 11px; background: #141a24; }
+    .model-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .model-heading p { margin: 4px 0 0; font-size: 12px; }
+    .badge { flex: 0 0 auto; padding: 4px 8px; border: 1px solid #355c50; border-radius: 999px; color: var(--accent); font-size: 10px; font-weight: 700; }
+    .badge.warn { border-color: #695936; color: var(--warn); }
+    .model-name { margin: 15px 0 10px; font-size: 13px; font-weight: 700; }
+    .model-meta { display: grid; gap: 5px; margin: 0; color: var(--muted); font-size: 11px; }
+    .model-meta div { display: flex; justify-content: space-between; gap: 8px; }
+    .model-meta dt { flex: 0 0 auto; }
+    .model-meta dd { margin: 0; overflow-wrap: anywhere; text-align: right; color: var(--text); }
+    .model-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: auto; padding-top: 16px; }
+    .button-link { display: inline-block; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+    .button-link.primary { border-color: var(--accent); background: var(--accent); color: #10211d; font-weight: 700; }
+    .lifecycle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 10px; }
+    .lifecycle-item { padding: 13px; border: 1px solid var(--line); border-radius: 9px; }
+    .lifecycle-item strong { display: block; margin-bottom: 4px; font-size: 13px; }
+    .lifecycle-item p { margin: 0; font-size: 12px; }
+    .note { padding: 11px 13px; border-left: 3px solid var(--warn); background: #252319; color: #d4caa9; font-size: 12px; }
+    @media (max-width: 900px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; padding: 12px; }
+      .menu-toggle { display: block; }
+      .brand { padding-bottom: 10px; }
+      .sidebar-content[hidden] { display: none; }
+      .side-nav { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+      .nav-caption { grid-column: 1 / -1; margin-top: 10px; }
+      .sidebar-state { margin-top: 10px; }
+      .sidebar-state .nav-caption { margin-top: 8px; }
+      .state-line { display: inline-flex; margin-right: 12px; }
+      .sidebar-note { margin-top: 4px; }
+    }
+    @media (max-width: 600px) { .side-nav { grid-template-columns: 1fr; } main { width: calc(100% - 20px); margin-top: 18px; } .panel { padding: 14px; } .topbar { padding: 11px 14px; } }
+    :root { color-scheme: dark; --bg: #111315; --panel: #1C1E25; --line: #30343D; --text: #F2F0F5; --muted: #A8A4B2; --accent: #FF6B4A; --bad: #E74C3C; --good: #1FB871; --sidebar: #2B1B3D; --sidebar-muted: #BDB3CC; }
+    body { background: var(--bg); color: var(--text); }
+    a { color: var(--accent); }
+    .sidebar { background: var(--sidebar); border-right-color: #20142e; }
+    .brand { color: #FFFFFF; }
+    .brand-logo { display: block; width: 174px; height: auto; }
+    .brand-mark { display: none; }
+    .nav-caption { color: var(--sidebar-muted); }
+    .nav-link { color: #FFFFFF; }
+    .nav-link:hover, .nav-link[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: #FFFFFF; }
+    .nav-link small, .sidebar-note { color: var(--sidebar-muted); }
+    .nav-icon { background: #49385B; color: #FFFFFF; }
+    .nav-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+    .nav-link[aria-current="page"] .nav-icon { background: #FFFFFF; color: var(--sidebar); }
+    .quick-run { border-color: #705A84; color: #FFFFFF; }
+    .quick-run:hover { background: var(--accent); }
+    .state-line { border-bottom-color: #FFFFFF24; }
+    .state-line span { color: var(--sidebar-muted); }
+    .topbar { background: #191A20; border-bottom-color: var(--line); color: var(--muted); }
+    .topbar strong, h1, h2, h3 { color: var(--text); }
+    p, .muted { color: var(--muted); }
+    .page-kicker { color: var(--accent); }
+    .status-card, .model-card, .lifecycle-item { background: var(--panel); border-color: var(--line); color: var(--text); border-radius: 8px; }
+    .badge { border-color: #1FB871; background: #122A20; color: #54D58E; }
+    .badge.warn { border-color: #F4C430; background: #342D16; color: #F4D25A; }
+    .model-meta dd { color: var(--text); }
+    .button-link { border-color: var(--line); }
+    .button-link.primary { border-color: var(--accent); background: var(--accent); color: #FFFFFF; }
+    .note { border-left-color: #F4C430; background: #342D16; color: #F4D25A; }
+    .menu-toggle { border-color: #705A84; background: #49385B; color: #FFFFFF; }
+    .panel { background: var(--panel); border-color: var(--line); border-radius: 10px; }
+    .status-card span, .model-meta, .model-heading p, .lifecycle-item p { color: var(--muted); }
+    .app-shell { grid-template-columns: 250px minmax(0, 1fr); }
+    .sidebar { padding: 18px 12px; }
+    .brand { padding: 3px 5px 18px; }
+    .brand-logo { width: 174px; }
+    .nav-link { border-left: 3px solid transparent; border-radius: 6px; }
+    .nav-link[aria-current="page"] { border-color: var(--accent); border-left-color: var(--accent); background: #FF6B4A1A; color: #FFFFFF; }
+    .nav-link[aria-current="page"] .nav-icon { background: var(--accent); color: #FFFFFF; }
+    .nav-icon { border-radius: 6px; }
+    .quick-run { border-radius: 5px; }
+    .main-content { background: var(--bg); }
+    main { width: min(1360px, calc(100% - 48px)); margin-top: 24px; }
+    h1 { margin-top: 4px; font-size: 30px; }
+    h2 { font-size: 17px; }
+    .alert-banner { display: flex; align-items: center; gap: 11px; margin: 16px 0; padding: 11px 14px; border: 1px solid #49385B; border-left: 3px solid var(--accent); border-radius: 6px; background: #1C1E25; color: var(--muted); font-size: 12px; }
+    .alert-banner strong { margin-right: 5px; color: var(--text); }
+    .alert-icon { display: grid; flex: 0 0 24px; place-items: center; color: var(--accent); }
+    .alert-icon svg, .metric-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+    .status-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 20px; }
+    .status-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto; gap: 3px 10px; min-height: 104px; padding: 13px 14px; border-radius: 7px; }
+    .metric-label { grid-column: 1; grid-row: 1; font-size: 10px !important; letter-spacing: .08em; text-transform: uppercase; }
+    .status-card strong { grid-column: 1; grid-row: 2; margin: 2px 0 0; font-size: 19px; line-height: 1.2; }
+    .status-card small { grid-column: 1; grid-row: 3; color: var(--muted); font-size: 10px; }
+    .status-card .metric-icon { grid-column: 2; grid-row: 1 / 4; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 7px; background: #28232D; color: var(--accent); }
+    .metric-icon.good { background: #122A20; color: #1FB871; }
+    .metric-icon.warn { background: #342D16; color: #F4C430; }
+    .panel { margin: 16px 0; padding: 16px; }
+    .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .section-heading h2 { margin: 0; }
+    .section-heading p { margin: 3px 0 0; font-size: 11px; }
+    .section-count { color: var(--muted); font-size: 11px; }
+    .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 7px; }
+    .overview-table, .ops-table { width: 100%; border-collapse: collapse; text-align: left; }
+    .overview-table { min-width: 850px; }
+    .ops-table { min-width: 660px; }
+    .overview-table th, .ops-table th { padding: 10px 12px; background: #252831; color: #A8A4B2; font-size: 9px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+    .overview-table td, .ops-table td { padding: 11px 12px; border-bottom: 1px solid #2A2D34; font-size: 11px; vertical-align: middle; }
+    .overview-table tbody tr:last-child td, .ops-table tbody tr:last-child td { border-bottom: 0; }
+    .overview-table tbody tr:hover, .ops-table tbody tr:hover { background: #22242B; }
+    .object-cell { display: flex; align-items: center; gap: 9px; min-width: 190px; }
+    .object-cell strong, .object-cell small { display: block; }
+    .object-cell strong { color: var(--text); font-size: 11px; }
+    .object-cell small { margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .object-icon { display: grid; flex: 0 0 30px; width: 30px; height: 30px; place-items: center; border: 1px solid #49385B; border-radius: 6px; background: #28232D; color: var(--accent); }
+    .object-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+    .model-cell { max-width: 220px; color: var(--muted); }
+    code { color: #D5C9E4; font: 10px "Cascadia Code", Consolas, monospace; }
+    .status-pill { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; padding: 3px 7px; border: 1px solid #4B4E55; border-radius: 4px; background: #252831; color: #D0CDD5; font-size: 9px; }
+    .status-pill.good { border-color: #1E593B; background: #122A20; color: #54D58E; }
+    .status-pill.warn { border-color: #695936; background: #342D16; color: #F4D25A; }
+    .status-pill.missing { border-color: #6B302D; background: #311A1C; color: #F08078; }
+    .status-pill.neutral { border-color: #49385B; background: #28232D; color: #D5C9E4; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .table-actions { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+    .table-actions a { color: var(--muted); font-size: 10px; }
+    .table-actions a:hover { color: var(--text); }
+    .table-actions .run-action { padding: 5px 8px; border-radius: 4px; background: var(--accent); color: #FFFFFF; font-weight: 700; }
+    .table-note { margin: 9px 2px 0; font-size: 10px; }
+    .ops-table td:first-child { width: 150px; }
+    .ops-table td:nth-child(2) { width: 120px; }
+    .ops-table td:last-child { color: var(--muted); }
+    @media (max-width: 1000px) { .status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 900px) { .app-shell { grid-template-columns: 1fr; } .sidebar { padding: 12px; } }
+    @media (max-width: 600px) { .status-grid { grid-template-columns: 1fr 1fr; } main { width: calc(100% - 24px); } h1 { font-size: 25px; } .status-card { padding: 10px; } }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  {% include "api/model_sidebar.html" %}
+  <div class="main-content">
+    <header class="topbar">
+      <span>Local test bench / <strong>Overview</strong></span>
+      <span>Development only · DEBUG + loopback</span>
+    </header>
+    <main>
+      <section id="current-status">
+        <p class="page-kicker">Model operations · Current state</p>
+        <h1>Road safety model test bench</h1>
+        <p>Five road-safety models · local evaluation service</p>
+        <div class="alert-banner">
+          <span class="alert-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 22 20H2L12 3Z"></path><path d="M12 9v5m0 3h.01"></path></svg></span>
+          <span><strong>Development environment</strong> Azure connectivity is checked when you run a model test. This overview does not query the warehouse.</span>
+        </div>
+        <div class="status-grid">
+          <article class="status-card">
+            <span class="metric-icon good" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3m-8 5h8m-8 4h5"></path></svg></span>
+            <span class="metric-label">Artifact readiness</span><strong>{{ ready_count }} / {{ model_count }}</strong><small>Present and runtime-matched</small>
+          </article>
+          <article class="status-card">
+            <span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v7c0 1.7 3.6 3 8 3m8-10v4m-16 0c0 1.7 3.6 3 8 3"></path><path d="M13 17h8m-4-4v8"></path></svg></span>
+            <span class="metric-label">Warehouse</span><strong>Not checked</strong><small>Azure DW · read-only</small>
+          </article>
+          <article class="status-card">
+            <span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H4zM8 20h8m-4-4v4"></path><path d="m8 12 2-3 2 2 4-5"></path></svg></span>
+            <span class="metric-label">Power BI</span><strong>Not connected</strong><small>Endpoint integration pending</small>
+          </article>
+          <article class="status-card">
+            <span class="metric-icon warn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18V6m0 12h16M7 14l4-4 3 3 5-6"></path></svg></span>
+            <span class="metric-label">Operations</span><strong>Not implemented</strong><small>No drift baseline or alert</small>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" id="business-objects">
+        <div class="section-heading">
+          <div><h2>Model health</h2><p class="muted">Artifact and version status · live scoring starts only when requested</p></div>
+          <span class="section-count">{{ model_count }} models</span>
+        </div>
+        <div class="table-wrap">
+          <table class="overview-table">
+            <thead><tr><th>Objective</th><th>Model</th><th>Artifact</th><th>Runtime</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+          {% for model in model_cards %}
+              <tr>
+                <td><div class="object-cell"><span class="object-icon">{% include "api/model_icon.html" with business_object=model.business_object %}</span><span><strong>{{ model.menu_label }}</strong><small>{{ model.description }}</small></span></div></td>
+                <td class="model-cell">{{ model.model_name }}</td>
+                <td><code>{{ model.artifact_name }}</code></td>
+                <td><span class="status-pill {% if model.compatibility == 'Match' %}good{% else %}warn{% endif %}">{{ model.compatibility }}</span></td>
+                <td><span class="status-pill {% if model.ready %}good{% else %}warn{% endif %}"><span class="status-dot"></span>{% if model.ready %}Ready{% else %}Review{% endif %}</span></td>
+                <td><div class="table-actions"><a href="/test/{{ model.business_object }}/">Details</a><a class="run-action" href="/test/{{ model.business_object }}/?run=1" aria-label="Run BO{{ model.business_object }} scoring test">Run test</a></div></td>
+              </tr>
+          {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">Runtime compatibility reflects versions recorded in each PKL. It does not certify data quality or a live DW query.</p>
+      </section>
+
+      <section class="panel" id="lifecycle">
+        <div class="section-heading">
+          <div><h2>MLOps status</h2><p class="muted">Implemented capabilities and current gaps</p></div>
+        </div>
+        <div class="table-wrap">
+          <table class="ops-table">
+            <thead><tr><th>Capability</th><th>Status</th><th>Current behavior</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Data access</strong></td><td><span class="status-pill neutral">Read-only</span></td><td>Azure DW is queried on demand; no prediction writes.</td></tr>
+              <tr><td><strong>Training</strong></td><td><span class="status-pill neutral">Artifact only</span></td><td>Tests load existing PKLs; they never retrain.</td></tr>
+              <tr><td><strong>Tracking</strong></td><td><span class="status-pill warn">Partial</span></td><td>Artifact and request metrics shown; no persistent run history or data/code snapshot ID.</td></tr>
+              <tr><td><strong>Packaging</strong></td><td><span class="status-pill good">Checked</span></td><td>Artifact presence and recorded runtime versions are shown above.</td></tr>
+              <tr><td><strong>Deployment</strong></td><td><span class="status-pill warn">Local</span></td><td>Django test service only; Power BI is not connected.</td></tr>
+              <tr><td><strong>Monitoring</strong></td><td><span class="status-pill warn">Basic</span></td><td>Per-request timing and errors; no alerts or persisted metrics.</td></tr>
+              <tr><td><strong>Drift detection</strong></td><td><span class="status-pill missing">Missing</span></td><td>No baseline, drift threshold, or alert.</td></tr>
+              <tr><td><strong>Retraining</strong></td><td><span class="status-pill neutral">Manual</span></td><td>No schedule, automatic promotion, or rollback workflow.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">BO3 aggregates DW data and can take about a minute. Its page displays elapsed time while running.</p>
+      </section>
+    </main>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,90 @@
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+DEBUG = os.environ.get("DJANGO_DEBUG", "0").strip().lower() in {"1", "true", "yes"}
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = "local-development-only-do-not-deploy"
+    else:
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is disabled.")
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
+
+ROOT_URLCONF = "blackberry_server.urls"
+WSGI_APPLICATION = "blackberry_server.wsgi.application"
+ASGI_APPLICATION = "blackberry_server.asgi.application"
+
+INSTALLED_APPS = [
+    "django.contrib.contenttypes",
+    "django.contrib.staticfiles",
+    "api",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.common.CommonMiddleware",
+]
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {},
+    }
+]
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": ":memory:",
+    }
+}
+
+LANGUAGE_CODE = "en-gb"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+STATIC_URL = "static/"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = not DEBUG
+
+AZURE_SQL_HOST = os.environ.get("AZURE_SQL_HOST", "dw-project-bg.database.windows.net")
+AZURE_SQL_DATABASE = os.environ.get("AZURE_SQL_DATABASE", "DW_RoadSafety")
+AZURE_SQL_DRIVER = os.environ.get("AZURE_SQL_DRIVER", "ODBC Driver 18 for SQL Server")
+AZURE_SQL_AUTH_MODE = os.environ.get("AZURE_SQL_AUTH_MODE", "SqlPassword")
+AZURE_SQL_USERNAME = os.environ.get("AZURE_SQL_USERNAME", "")
+AZURE_SQL_PASSWORD = os.environ.get("AZURE_SQL_PASSWORD", "")
+AZURE_SQL_TIMEOUT = int(os.environ.get("AZURE_SQL_TIMEOUT", "30"))
+
+_model_path = Path(
+    os.environ.get(
+        "BLACKBERRY_BO1_MODEL_PATH",
+        str(BASE_DIR / "models" / "artifacts" / "bo1_kmodes.pkl"),
+    )
+)
+BO1_MODEL_PATH = _model_path if _model_path.is_absolute() else BASE_DIR / _model_path
+
+
+def _model_path_setting(environment_name: str, filename: str) -> Path:
+    path = Path(os.environ.get(environment_name, str(BASE_DIR / "models" / "artifacts" / filename)))
+    return path if path.is_absolute() else BASE_DIR / path
+
+
+BO2_MODEL_PATH = _model_path_setting("BLACKBERRY_BO2_MODEL_PATH", "bo2_geo_dbscan.pkl")
+BO3_MODEL_PATH = _model_path_setting("BLACKBERRY_BO3_MODEL_PATH", "bo3_extra_trees_delta.pkl")
+BO4_MODEL_PATH = _model_path_setting("BLACKBERRY_BO4_MODEL_PATH", "bo4_ward_cah_k4.pkl")
+BO5_MODEL_PATH = _model_path_setting("BLACKBERRY_BO5_MODEL_PATH", "bo5_tuned_xgboost.pkl")
+MAX_PAGE_SIZE = int(os.environ.get("BLACKBERRY_MAX_PAGE_SIZE", "25000"))
+API_USERNAME = os.environ.get("BLACKBERRY_API_USERNAME", "")
+API_PASSWORD = os.environ.get("BLACKBERRY_API_PASSWORD", "")

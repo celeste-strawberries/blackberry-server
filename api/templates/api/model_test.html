@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Blackberry model test</title>
+  <style>
+    :root { color-scheme: dark; --bg: #10141c; --panel: #191f2b; --line: #2c3545; --text: #edf2f8; --muted: #aab6c6; --accent: #93d6c2; --bad: #ff9e9e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", sans-serif; }
+    .app-shell { min-height: 100vh; display: grid; grid-template-columns: 286px minmax(0, 1fr); }
+    .sidebar { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; padding: 22px 16px; overflow-y: auto; background: #141a24; border-right: 1px solid var(--line); }
+    .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 3px 8px 22px; color: var(--text); font-size: 17px; font-weight: 700; }
+    .brand:hover { text-decoration: none; }
+    .brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; letter-spacing: .13em; }
+    .brand-mark { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 11px; background: var(--accent); color: #10211d; font-size: 12px; }
+    .side-nav { display: grid; gap: 5px; }
+    .nav-caption { margin: 18px 8px 5px; color: #7f8da0; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    .nav-link { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 9px; border: 1px solid transparent; border-radius: 9px; color: var(--text); }
+    .nav-link:hover, .nav-link[aria-current="page"] { border-color: #344356; background: #1d2735; text-decoration: none; }
+    .nav-link[aria-current="page"] .nav-icon { background: var(--accent); color: #10211d; }
+    .nav-link strong, .nav-link small { display: block; }
+    .nav-link strong { font-size: 12px; }
+    .nav-link small { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .nav-icon { display: grid; flex: 0 0 31px; height: 31px; place-items: center; border-radius: 8px; background: #283344; color: var(--accent); font-size: 10px; font-weight: 700; }
+    .nav-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+    .nav-model .nav-link { min-width: 0; }
+    .quick-run { padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; font-size: 10px; }
+    .quick-run:hover { background: #283344; text-decoration: none; }
+    .page-nav { display: grid; gap: 6px; margin-top: 6px; padding: 0 9px; }
+    .page-nav a { color: var(--muted); font-size: 11px; }
+    .page-nav a:hover { color: var(--accent); }
+    .sidebar-state { margin-top: auto; padding: 7px 10px 0; }
+    .sidebar-state .nav-caption { margin-left: 0; }
+    .state-line { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid #283140; font-size: 11px; }
+    .state-line span { color: var(--muted); }
+    .state-line strong { max-width: 58%; text-align: right; font-size: 10px; }
+    .sidebar-note { margin: 10px 0 0; font-size: 10px; line-height: 1.45; }
+    .menu-toggle { display: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #1d2735; color: var(--text); font: inherit; font-size: 12px; }
+    .main-content { min-width: 0; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px max(22px, calc((100% - 1220px) / 2)); border-bottom: 1px solid var(--line); background: #141a24; color: var(--muted); font-size: 12px; }
+    .topbar strong { color: var(--text); }
+    main { width: min(1220px, calc(100% - 40px)); margin: 28px auto 64px; }
+    .page-kicker { margin: 0; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(26px, 4vw, 38px); }
+    h2 { margin: 0 0 14px; font-size: 18px; }
+    p, .muted { color: var(--muted); }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin: 16px 0; }
+    .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+    label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
+    input { width: 150px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; background: #10141c; color: var(--text); }
+    button { border: 0; border-radius: 8px; padding: 10px 18px; background: var(--accent); color: #10211d; font-weight: 700; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .65; }
+    details { margin-top: 14px; color: var(--muted); }
+    details .controls { margin-top: 12px; }
+    .status { min-height: 24px; margin-top: 12px; color: var(--muted); }
+    .status.error { color: var(--bad); }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+    .stat { padding: 12px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+    .stat span { display: block; color: var(--muted); font-size: 12px; }
+    .stat strong { display: block; margin-top: 4px; font-size: 19px; }
+    .lifecycle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .lifecycle-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+    .lifecycle-card h3 { margin: 0 0 8px; font-size: 15px; }
+    .lifecycle-status { color: var(--accent); font-weight: 700; }
+    .lifecycle-detail { margin: 8px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .lifecycle-detail strong { color: var(--text); }
+    .lifecycle-detail pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .table-wrap { overflow: auto; max-height: 540px; border: 1px solid var(--line); border-radius: 10px; }
+    table { border-collapse: collapse; min-width: 100%; white-space: nowrap; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { position: sticky; top: 0; background: #222a38; }
+    pre { overflow: auto; max-height: 340px; padding: 12px; border-radius: 8px; background: #10141c; color: #d3dfec; }
+    @media (max-width: 900px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; padding: 12px; }
+      .menu-toggle { display: block; }
+      .brand { padding-bottom: 10px; }
+      .sidebar-content[hidden] { display: none; }
+      .side-nav { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+      .nav-caption { grid-column: 1 / -1; margin-top: 10px; }
+      .sidebar-state { margin-top: 10px; }
+      .sidebar-state .nav-caption { margin-top: 8px; }
+      .state-line { display: inline-flex; margin-right: 12px; }
+      .sidebar-note { margin-top: 4px; }
+    }
+    @media (max-width: 600px) { .side-nav { grid-template-columns: 1fr; } main { width: calc(100% - 20px); margin-top: 18px; } .panel { padding: 14px; } .topbar { padding: 11px 14px; } }
+    :root { color-scheme: dark; --bg: #111315; --panel: #1C1E25; --line: #30343D; --text: #F2F0F5; --muted: #A8A4B2; --accent: #FF6B4A; --bad: #E74C3C; --good: #1FB871; --sidebar: #2B1B3D; --sidebar-muted: #BDB3CC; }
+    body { background: var(--bg); color: var(--text); }
+    a { color: var(--accent); }
+    .sidebar { background: var(--sidebar); border-right-color: #20142e; }
+    .brand { color: #FFFFFF; }
+    .brand-logo { display: block; width: 174px; height: auto; }
+    .brand-mark { display: none; }
+    .nav-caption { color: var(--sidebar-muted); }
+    .nav-link { color: #FFFFFF; }
+    .nav-link:hover, .nav-link[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: #FFFFFF; }
+    .nav-link small, .sidebar-note { color: var(--sidebar-muted); }
+    .nav-icon { background: #49385B; color: #FFFFFF; }
+    .nav-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+    .nav-link[aria-current="page"] .nav-icon { background: #FFFFFF; color: var(--sidebar); }
+    .quick-run { border-color: #705A84; color: #FFFFFF; }
+    .quick-run:hover { background: var(--accent); }
+    .state-line { border-bottom-color: #FFFFFF24; }
+    .state-line span { color: var(--sidebar-muted); }
+    .topbar { background: #191A20; border-bottom-color: var(--line); color: var(--muted); }
+    .topbar strong, h1, h2, h3 { color: var(--text); }
+    p, .muted { color: var(--muted); }
+    .page-kicker { color: var(--accent); }
+    .panel, .stat, .lifecycle-card { background: var(--panel); border-color: var(--line); color: var(--text); border-radius: 10px; }
+    input { background: #111315; border-color: var(--line); color: var(--text); }
+    input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+    button { background: var(--accent); color: #FFFFFF; }
+    button:hover:not(:disabled) { filter: brightness(.95); }
+    .status.error { color: var(--bad); }
+    .stat span, .lifecycle-detail { color: var(--muted); }
+    .stat strong, .lifecycle-detail strong { color: var(--text); }
+    .lifecycle-status { color: var(--good); }
+    pre { background: #15171C; color: #D7D4DE; }
+    th { background: var(--sidebar); color: #FFFFFF; }
+    th, td { border-bottom-color: var(--line); }
+    .menu-toggle { border-color: #705A84; background: #49385B; color: #FFFFFF; }
+    .brand-logo { mix-blend-mode: normal; }
+    .app-shell { grid-template-columns: 250px minmax(0, 1fr); }
+    .sidebar { padding: 18px 12px; }
+    .brand { padding: 3px 5px 18px; }
+    .nav-link { border-left: 3px solid transparent; border-radius: 6px; }
+    .nav-link[aria-current="page"] { border-color: var(--accent); border-left-color: var(--accent); background: #FF6B4A1A; color: #FFFFFF; }
+    .nav-link[aria-current="page"] .nav-icon { background: #FF6B4A; color: #FFFFFF; }
+    .nav-icon { border-radius: 6px; }
+    .quick-run { border-radius: 5px; }
+    .page-nav a { padding: 3px 0; }
+    .topbar { padding-top: 11px; padding-bottom: 11px; }
+    main { width: min(1320px, calc(100% - 48px)); margin-top: 24px; }
+    .page-kicker { font-size: 10px; }
+    h1 { font-size: clamp(26px, 3vw, 34px); }
+    .panel { padding: 18px; }
+    .stat { border-radius: 7px; }
+    .lifecycle-card { border-radius: 7px; }
+    .table-wrap { border-radius: 7px; }
+    @media (max-width: 900px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  {% include "api/model_sidebar.html" %}
+  <div class="main-content">
+    <header class="topbar">
+      <span>Local test bench / <strong>BO{{ business_object }}</strong></span>
+      <a href="/test/">Overview</a>
+    </header>
+<main>
+  <p class="page-kicker">Business objective {{ business_object }} · Model test</p>
+  <h1>{{ title }}</h1>
+  <p>{{ description }}</p>
+
+  <section class="panel" id="run-test">
+    <h2>Run against Azure DW</h2>
+    <p class="muted">This local-only test page uses the DW configuration on the server. Credentials stay server-side; predictions are not stored. Timing includes the DW request, model scoring, and lifecycle snapshot.</p>
+    <form id="test-form" class="controls">
+      <label>Page <input id="page" type="number" min="1" max="1000000" value="1"></label>
+      <label>Rows per page <input id="page-size" type="number" min="1" max="{{ max_page_size }}" value="100"></label>
+      {% if has_year_filters %}
+        <label>From year <input id="from-year" type="number" min="1900" max="2100" value="2020"></label>
+        <label>To year <input id="to-year" type="number" min="1900" max="2100" value="{{ current_year }}"></label>
+      {% endif %}
+      <button id="run-button" type="submit">Run model test</button>
+    </form>
+    <div id="status" class="status" role="status" aria-live="polite">Ready. Run a request to inspect model output.</div>
+  </section>
+
+  <section class="panel" id="performance">
+    <h2>Performance</h2>
+    <div id="summary" class="summary"></div>
+    <h2>Model metrics and response details</h2>
+    <pre id="metrics">No response yet.</pre>
+  </section>
+
+  <section class="panel" id="mlops-lifecycle">
+    <h2>MLOps lifecycle</h2>
+    <p class="muted">Live status for data, training, tracking, packaging, deployment, monitoring, drift, and retraining. This test only scores with the existing model; it does not train or write predictions to the DW.</p>
+    <div id="mlops-grid" class="lifecycle-grid muted">Run a model test to load its artifact and lifecycle status.</div>
+  </section>
+
+  <section class="panel" id="scored-rows">
+    <h2>Scored rows</h2>
+    <div id="results" class="muted">No results yet.</div>
+  </section>
+</main>
+</div>
+</div>
+{{ page_config|json_script:"page-config" }}
+<script>
+  const config = JSON.parse(document.getElementById("page-config").textContent);
+  const form = document.getElementById("test-form");
+  const button = document.getElementById("run-button");
+  const status = document.getElementById("status");
+
+  function addStat(label, value, id) {
+    const card = document.createElement("div");
+    card.className = "stat";
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    const strong = document.createElement("strong");
+    if (id) strong.id = id;
+    strong.textContent = value === null || value === undefined ? "—" : String(value);
+    card.append(caption, strong);
+    document.getElementById("summary").append(card);
+  }
+
+  function renderRows(rows) {
+    const target = document.getElementById("results");
+    target.replaceChildren();
+    if (!rows.length) {
+      target.textContent = "No rows returned for this request.";
+      return;
+    }
+    const visible = rows.slice(0, 100);
+    const columns = Object.keys(visible[0]);
+    const table = document.createElement("table");
+    const head = document.createElement("thead");
+    const headingRow = document.createElement("tr");
+    for (const column of columns) {
+      const cell = document.createElement("th");
+      cell.textContent = column;
+      headingRow.append(cell);
+    }
+    head.append(headingRow);
+    const body = document.createElement("tbody");
+    for (const row of visible) {
+      const tableRow = document.createElement("tr");
+      for (const column of columns) {
+        const cell = document.createElement("td");
+        const value = row[column];
+        cell.textContent = value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+        tableRow.append(cell);
+      }
+      body.append(tableRow);
+    }
+    table.append(head, body);
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    wrap.append(table);
+    target.append(wrap);
+    if (rows.length > visible.length) {
+      const note = document.createElement("p");
+      note.className = "muted";
+      note.textContent = `Showing the first ${visible.length} of ${rows.length} returned rows.`;
+      target.append(note);
+    }
+  }
+
+  function renderMLOps(lifecycle) {
+    const target = document.getElementById("mlops-grid");
+    target.replaceChildren();
+    for (const [name, section] of Object.entries(lifecycle || {})) {
+      const card = document.createElement("article");
+      card.className = "lifecycle-card";
+      const heading = document.createElement("h3");
+      heading.textContent = name.replaceAll("_", " ");
+      card.append(heading);
+      for (const [key, value] of Object.entries(section || {})) {
+        const detail = document.createElement("div");
+        detail.className = "lifecycle-detail";
+        const label = document.createElement("strong");
+        label.textContent = `${key.replaceAll("_", " ")}: `;
+        detail.append(label);
+        if (value !== null && typeof value === "object") {
+          const formatted = document.createElement("pre");
+          formatted.textContent = JSON.stringify(value, null, 2);
+          detail.append(formatted);
+        } else {
+          detail.append(document.createTextNode(String(value ?? "—")));
+        }
+        if (key === "status") detail.classList.add("lifecycle-status");
+        card.append(detail);
+      }
+      target.append(card);
+    }
+    if (!target.childElementCount) {
+      target.textContent = "Lifecycle status was not returned.";
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    status.className = "status";
+    status.textContent = "Requesting DW rows and scoring them… (0.0 s elapsed)";
+    document.getElementById("summary").replaceChildren();
+    document.getElementById("results").textContent = "Loading…";
+    document.getElementById("mlops-grid").textContent = "Waiting for test result…";
+    const url = new URL(`/test/run/${config.business_object}/`, window.location.origin);
+    if ([1, 2, 4, 5].includes(config.business_object)) {
+      url.searchParams.set("page", document.getElementById("page").value);
+      url.searchParams.set("page_size", document.getElementById("page-size").value);
+    }
+    if (config.has_year_filters) {
+      url.searchParams.set("from_year", document.getElementById("from-year").value);
+      url.searchParams.set("to_year", document.getElementById("to-year").value);
+    }
+    const start = performance.now();
+    addStat("Response time", "0.0 s", "response-time");
+    const timer = window.setInterval(() => {
+      const elapsed = ((performance.now() - start) / 1000).toFixed(1);
+      const time = document.getElementById("response-time");
+      if (time) time.textContent = `${elapsed} s`;
+      status.textContent = `Requesting DW rows and scoring them… (${elapsed} s elapsed)`;
+    }, 250);
+    try {
+      const response = await fetch(url, { headers: { Accept: "application/json" } });
+      let payload;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new Error(`The local test route returned HTTP ${response.status} with a non-JSON response. Check the server console.`);
+      }
+      if (!response.ok) {
+        throw new Error(payload.detail || `Request failed with HTTP ${response.status}.`);
+      }
+      const elapsed = Math.round(performance.now() - start);
+      document.getElementById("response-time").textContent = `${elapsed} ms`;
+      const rows = Array.isArray(payload.results) ? payload.results : [];
+      addStat("Algorithm", payload.algorithm || "Model");
+      addStat("DW rows", payload.source_rows ?? rows.length);
+      addStat("Scored rows", payload.scored_rows ?? rows.length);
+      if (payload.unscored_rows !== undefined) addStat("Unscored rows", payload.unscored_rows);
+      if (payload.next_page !== undefined) addStat("Next page", payload.next_page ?? "None");
+      document.getElementById("metrics").textContent = JSON.stringify(payload.performance || payload, null, 2);
+      renderMLOps(payload.mlops);
+      renderRows(rows);
+      status.textContent = `Completed. Returned ${rows.length} scored row(s) in ${elapsed} ms.`;
+    } catch (error) {
+      status.className = "status error";
+      document.getElementById("response-time").textContent = `${Math.round(performance.now() - start)} ms`;
+      const message = error instanceof TypeError && error.message === "Failed to fetch"
+        ? "Could not reach the local Django server. Check http://127.0.0.1:8000/healthz and restart the server if needed."
+        : error instanceof Error ? error.message : String(error);
+      status.textContent = message;
+      document.getElementById("results").textContent = "No scored rows returned.";
+      document.getElementById("metrics").textContent = message;
+      document.getElementById("mlops-grid").textContent = `Lifecycle snapshot unavailable: ${message}`;
+    } finally {
+      window.clearInterval(timer);
+      button.disabled = false;
+    }
+  });
+
+  if (new URLSearchParams(window.location.search).get("run") === "1") {
+    window.history.replaceState({}, "", window.location.pathname);
+    form.requestSubmit();
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# Blackberry scoring API
+
+This Django service reads current data from Azure SQL, applies the five locally stored BO model artifacts, and returns scores or holdout evaluations over JSON APIs. It does not save prediction results to SQL tables. Lightweight HTML test pages display the output, evaluation metrics, request time, and current MLOps lifecycle status; they are a development bench, not the final Power BI pages.
+
+## Local setup
+
+1. Use the project-local `.venv` with `uv`; install notebook and service packages with `uv pip install --python .venv\Scripts\python.exe -r requirements-notebook.txt`.
+2. Install Microsoft ODBC Driver 18 for SQL Server. Fill in the ignored local `.env` with a read-only Azure SQL identity; never commit or share that file.
+3. `AZURE_SQL_AUTH_MODE` supports `SqlPassword`, `ActiveDirectoryIntegrated`, `ActiveDirectoryMsi`, and `ActiveDirectoryServicePrincipal`. For SQL password auth, fill in `AZURE_SQL_USERNAME` and `AZURE_SQL_PASSWORD`; for a service principal, use its client ID and secret in those same fields. `ActiveDirectoryDefault` is not an ODBC Driver authentication mode.
+4. BO1's K-Modes pickle is exported from its notebook. Train/export BO2–BO5 from the configured Azure DW with `uv run --project . --no-sync python -m models.train_artifacts --bos 2 3 4 5`. This uses read-only warehouse queries and writes local pickle files under `models/artifacts/`; the artifacts are intentionally Git-ignored.
+5. Start the service with `uv run --project . --no-sync python manage.py runserver 127.0.0.1:8000`.
+
+BO2 assigns current KSI points to the nearest fitted DBSCAN core point within `eps`; this is a documented inference extension, not a full DBSCAN refit. BO3 evaluates the saved model on the 2024 one-step holdout using observed prior-month features; the DW does not contain the notebook's full historical series. BO4 assigns current vehicle rows with the saved nearest-neighbor extension because Ward CAH has no native `predict`. BO5 reports page-level performance on the 2024 holdout; the notebook's reference metrics used a balanced sample, while page metrics reflect the selected DW rows. These are evaluation/test routes, not yet connected to the PBIP model.
+
+The planned MLOps flow is separate from Power BI refresh: detect a new monthly DW load, train a versioned candidate, run data/schema and model-quality checks, then notify the owner with the metrics and a suggested review checklist. Promotion/redeployment should wait for human approval and retain the previous artifact for rollback. No automatic retraining notification or promotion job is implemented yet.
+
+`GET /healthz` checks that Django is responding. Start the service and open `/test/` (also `/test` or `/`) for the model-operations overview. It shows local artifact/version readiness, implementation limits, and links to each BO page. Use `/test/1/` through `/test/5/` for detailed test pages. In local debug mode and from loopback only, these pages use the server's `.env` DW credentials without sending them to the browser. They show model output, model-specific metrics, round-trip and server processing time, plus data checks, training provenance, tracking gaps, artifact/version compatibility, deployment status, monitoring, drift, and manual retraining status. The sidebar has navigation, current system state, section links, and direct run options. The MLOps snapshot inspects the existing artifact and does not train; `/api/v1/` JSON endpoints retain their existing response schema and remain Basic-authenticated when credentials are configured.
+
+| BO | JSON endpoint | Evaluation |
+| --- | --- | --- |
+| BO1 | `GET /api/v1/bo1/scenarios/?page=1&page_size=100&from_year=2020&to_year=2024` | K-Modes scenarios and page distribution |
+| BO2 | `GET /api/v1/bo2/hotspots/?page=1&page_size=100&from_year=2020&to_year=2024` | DBSCAN core-point assignments, clusters, and noise fraction |
+| BO3 | `GET /api/v1/bo3/forecast-performance/` | 2024 monthly one-step predictions vs. actuals; RMSE/MAE and rolling baseline |
+| BO4 | `GET /api/v1/bo4/clusters/?page=1&page_size=100&from_year=2020&to_year=2024` | Ward cluster assignments and page distribution |
+| BO5 | `GET /api/v1/bo5/attendance-performance/?page=1&page_size=100` | 2024 actual vs. predicted attendance and page metrics |
+
+Paged endpoints return `next_page`; continue until it is `null`. Use `page_size` no greater than `BLACKBERRY_MAX_PAGE_SIZE`. The endpoints require no credentials only in local debug mode when API credentials are unset; otherwise configure Basic credentials in environment variables and terminate TLS at the deployment host.
+
+## Power BI
+
+The PBIP model uses `BlackberryApiBaseUrl` (local default `http://127.0.0.1:8000`) and follows `next_page` to import scored rows during refresh. In Power BI Desktop, refresh while the local service is running and choose **Anonymous** only for local debug. For a deployed HTTPS endpoint, update the Power Query parameter and configure **Basic** credentials in Power BI's data-source settings; credentials are not embedded in the report.
+
+The imported score table updates at semantic-model refresh, not on every slicer interaction. A local endpoint is reachable only from Power BI Desktop on the same machine; Power BI Service needs a deployed, reachable HTTPS endpoint and suitable network/auth configuration. For production, deploy the WSGI app with environment-based settings, Python/ODBC versions matching the model artifact, and read-only Azure SQL identity. Do not set the DW source to Public to work around privacy checks.
+
+## Deployment configuration
+
+The app exposes WSGI/ASGI entry points at `blackberry_server.wsgi:application` and `blackberry_server.asgi:application`. Set `DJANGO_DEBUG=0`, a unique `DJANGO_SECRET_KEY`, restrictive `DJANGO_ALLOWED_HOSTS`, API Basic credentials, Azure SQL identity/credentials, and `BLACKBERRY_BO1_MODEL_PATH` in the host environment. Install ODBC Driver 18 and the exact `kmodes`, scikit-learn, NumPy, pandas, and Python versions recorded in the artifact. The service validates these versions and fails clearly when they differ.

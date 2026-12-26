@@ -1,0 +1,13 @@
+{% if not business_object %}
+<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1"></rect></svg>
+{% elif business_object == 1 %}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6 16V10m6 6V5m6 11v-4"></path><circle cx="6" cy="8" r="1"></circle><circle cx="12" cy="3.5" r="1"></circle><circle cx="18" cy="10" r="1"></circle></svg>
+{% elif business_object == 2 %}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"></path><circle cx="12" cy="10" r="2.2"></circle></svg>
+{% elif business_object == 3 %}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M5 16l5-5 3 2 6-7"></path><path d="M15.5 6H19v3.5"></path></svg>
+{% elif business_object == 4 %}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 11 1.4-4.2A2 2 0 0 1 8.3 5.5h7.4a2 2 0 0 1 1.9 1.3L19 11l1.5 1.5v5H3.5v-5L5 11Z"></path><path d="M4 12h16m-13 5h.1m9.8 0h.1"></path></svg>
+{% else %}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s8-4 8-10V5l-8-3-8 3v6c0 6 8 10 8 10Z"></path><path d="m9 11 2 2 4-4"></path></svg>
+{% endif %}
