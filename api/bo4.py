@@ -17,7 +17,12 @@ OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
 
 
 def score_bo4_page(
-    page: int, page_size: int, from_year: int, to_year: int, summary_only: bool = False
+    page: int,
+    page_size: int,
+    from_year: int,
+    to_year: int,
+    summary_only: bool = False,
+    source: str = "azure",
 ) -> dict[str, Any]:
     path = Path(settings.BO4_MODEL_PATH)
     if not path.is_file():
@@ -33,7 +38,11 @@ def score_bo4_page(
         raise ValueError("Invalid BO4 Ward CAH artifact.")
 
     query = SQL.replace("d.year BETWEEN 2020 AND 2024", "d.year BETWEEN ? AND ?")
-    rows = read_warehouse(query, (from_year, to_year, (page - 1) * page_size, page_size + 1))
+    rows = read_warehouse(
+        query,
+        (from_year, to_year, (page - 1) * page_size, page_size + 1),
+        source=source,
+    )
     has_more = len(rows) > page_size
     rows = rows.iloc[:page_size].copy()
     if not rows.empty:

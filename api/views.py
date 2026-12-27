@@ -16,11 +16,15 @@ import pyodbc
 from api.authentication import is_authorized
 from api.bo1 import score_bo1_page
 from api.bo2 import score_bo2_page
-from api.bo3 import score_bo3_holdout
+from api.bo3 import forecast_bo3_sarima, score_bo3_holdout
 from api.bo4 import score_bo4_page
 from api.bo5 import score_bo5_holdout_page
 from api.mlops import build_mlops_snapshot
-from api.model_summaries import get_model_summary, refresh_model_summary
+from api.model_summaries import (
+    build_model_insight_metadata,
+    get_model_summary,
+    refresh_model_summary,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -184,7 +188,9 @@ def _query_integer(request: HttpRequest, name: str, default: int, minimum: int, 
     return value
 
 
-def _authorization_error(request: HttpRequest, business_object: int) -> JsonResponse | None:
+def _authorization_error(
+    request: HttpRequest, business_object: int | str
+) -> JsonResponse | None:
     try:
         if not is_authorized(request.headers.get("Authorization", "")):
             response = JsonResponse({"detail": "Valid Basic authentication is required."}, status=401)
@@ -192,7 +198,12 @@ def _authorization_error(request: HttpRequest, business_object: int) -> JsonResp
                 response["WWW-Authenticate"] = 'Basic realm="blackberry-server"'
             return response
     except ImproperlyConfigured:
-        logger.exception("BO%s API authentication is not configured.", business_object)
+        context = (
+            f"BO{business_object}"
+            if isinstance(business_object, int)
+            else business_object
+        )
+        logger.exception("%s API authentication is not configured.", context)
         return JsonResponse({"detail": "API authentication is not configured."}, status=503)
     return None
 
@@ -220,8 +231,8 @@ def _run_model_request(
             result["mlops"] = lifecycle
         return JsonResponse(result)
     except pyodbc.Error as error:
-        logger.exception("Azure SQL query failed while scoring BO%s rows.", business_object)
-        detail = f"Azure SQL query failed: {error}" if include_error_details else "Azure SQL query failed."
+        logger.exception("Warehouse SQL query failed while scoring BO%s rows.", business_object)
+        detail = f"Warehouse SQL query failed: {error}" if include_error_details else "Warehouse SQL query failed."
         return JsonResponse({"detail": detail}, status=503)
     except FileNotFoundError as error:
         logger.exception("BO%s model artifact is missing.", business_object)
@@ -284,6 +295,11 @@ def bo3_forecast_performance(request: HttpRequest) -> JsonResponse:
 
 
 @require_GET
+def bo3_sarima_forecast(request: HttpRequest) -> JsonResponse:
+    return _run_model_request(request, 3, forecast_bo3_sarima)
+
+
+@require_GET
 def bo4_clusters(request: HttpRequest) -> JsonResponse:
     auth_error = _authorization_error(request, 4)
     if auth_error is not None:
@@ -342,6 +358,42 @@ def cached_model_summary(request: HttpRequest, business_object: int) -> JsonResp
             status=503,
         )
     response = JsonResponse(result, json_dumps_params={"separators": (",", ":")})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@require_GET
+def model_insights_metadata(request: HttpRequest) -> JsonResponse:
+    auth_error = _authorization_error(request, "Model insights metadata")
+    if auth_error is not None:
+        return auth_error
+    try:
+        from_year = _query_integer(request, "from_year", 2020, 1900, 2100)
+        to_year = _query_integer(request, "to_year", date.today().year, from_year, 2100)
+        metadata = []
+        for business_object in range(1, 6):
+            if business_object in {1, 2, 4}:
+                summary = get_model_summary(business_object, from_year, to_year)
+            else:
+                summary = get_model_summary(business_object)
+            if summary is None:
+                return JsonResponse(
+                    {
+                        "detail": (
+                            f"BO{business_object} model summary is not cached. "
+                            "Refresh all five model summaries before importing metadata "
+                            "into Power BI."
+                        )
+                    },
+                    status=503,
+                )
+            mlops_snapshot = build_mlops_snapshot(business_object, summary, 0.0)
+            metadata.append(build_model_insight_metadata(summary, mlops_snapshot))
+    except ValueError as error:
+        return JsonResponse({"detail": str(error)}, status=400)
+    response = JsonResponse(
+        {"results": metadata}, json_dumps_params={"separators": (",", ":")}
+    )
     response["Cache-Control"] = "no-store"
     return response
 

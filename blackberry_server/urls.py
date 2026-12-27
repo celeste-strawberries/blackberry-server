@@ -22,5 +22,6 @@ urlpatterns = [
         model_cache_refresh,
         name="model-cache-refresh",
     ),
+    path("powerbi/", include("powerbi.urls")),
     path("api/v1/", include("api.urls")),
 ]

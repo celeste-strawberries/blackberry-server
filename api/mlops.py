@@ -26,7 +26,7 @@ MODEL_INFO = {
     3: {
         "artifact_setting": "BO3_MODEL_PATH",
         "api_route": "/api/v1/bo3/forecast-performance/",
-        "training_method": "models.train_artifacts.train_bo3",
+        "training_method": "models.train_artifacts.train_bo3 and train_bo3_sarima",
         "retraining": "uv run --project . --no-sync python -m models.train_artifacts --bos 3",
     },
     4: {

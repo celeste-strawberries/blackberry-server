@@ -36,6 +36,117 @@ def get_model_summary(
     return result if isinstance(result, dict) else None
 
 
+def build_model_insight_metadata(
+    summary: dict[str, Any], mlops_snapshot: dict[str, Any]
+) -> dict[str, Any]:
+    business_object = int(summary["business_object"])
+    algorithm = str(summary["algorithm"])
+    source_rows = int(summary["source_rows"])
+    scored_rows = int(summary["scored_rows"])
+    performance = summary["performance"]
+    training = mlops_snapshot["training"]
+    artifact_metrics = mlops_snapshot["tracking"]["artifact_metrics"]
+
+    if business_object == 1:
+        cluster_count = int(performance["cluster_count"])
+        description = (
+            f"{scored_rows:,} of {source_rows:,} collisions were assigned to "
+            f"{cluster_count:,} K-Modes scenarios. These groups describe observed "
+            "patterns, not future collision predictions."
+        )
+    elif business_object == 2:
+        clusters = int(performance["clusters"])
+        noise_rows = int(performance["noise_rows"])
+        noise_fraction = float(performance["noise_fraction"])
+        description = (
+            f"{scored_rows:,} KSI collisions were assigned to {clusters:,} DBSCAN "
+            f"clusters; {noise_rows:,} ({noise_fraction:.1%}) are noise without a "
+            "qualifying core point. Assignments are not a risk score."
+        )
+    elif business_object == 3:
+        holdout_year = performance.get("holdout_year")
+        if holdout_year is None:
+            holdout_year = summary["results"][0]["month"][:4]
+        holdout_year = int(holdout_year)
+        rmse = float(performance["rmse"])
+        baseline_rmse = float(performance["rolling_mean_baseline_rmse"])
+        description = (
+            f"On the {holdout_year} monthly holdout, Extra Trees RMSE was {rmse:.2f} "
+            f"adjusted KSI versus {baseline_rmse:.2f} for the rolling-mean baseline. "
+            "This is a holdout evaluation, not a future forecast."
+        )
+    elif business_object == 4:
+        clusters = int(performance["clusters"])
+        silhouette = float(performance["training_silhouette_sample"])
+        description = (
+            f"{scored_rows:,} of {source_rows:,} vehicle records were assigned to "
+            f"{clusters:,} Ward clusters. The training-sample silhouette was "
+            f"{silhouette:.3f}; current records use the saved nearest-neighbor "
+            "assignment extension."
+        )
+    elif business_object == 5:
+        holdout_year = int(performance["holdout_year"])
+        accuracy = float(performance["accuracy"])
+        precision = float(performance["precision_not_attended"])
+        recall = float(performance["recall_not_attended"])
+        f1 = float(performance["f1_not_attended"])
+        description = (
+            f"On the {holdout_year} holdout, accuracy was {accuracy:.1%}, precision "
+            f"{precision:.1%}, recall {recall:.1%}, and F1 {f1:.1%} for predicting "
+            "non-attendance. Page metrics use the selected DW rows."
+        )
+    else:
+        raise ValueError(f"Unsupported business object: {business_object}.")
+
+    score_metric = {
+        1: ("Hamming silhouette", "silhouette_hamming"),
+        2: ("Training noise fraction", "noise_fraction"),
+        3: ("Notebook holdout RMSE", "holdout_rmse"),
+        4: ("Training silhouette", "silhouette_sample"),
+        5: ("Notebook holdout ROC AUC", "holdout_auc"),
+    }[business_object]
+    score_name, score_key = score_metric
+    score_value = float(artifact_metrics[score_key])
+    if business_object == 2:
+        notebook_score_text = (
+            f"{score_name}: {score_value:.1%} "
+            "(diagnostic, not a standalone quality score)."
+        )
+    elif business_object == 3:
+        notebook_score_text = f"{score_name}: {score_value:.1f} (lower is better)."
+    elif business_object == 5:
+        notebook_score_text = f"{score_name}: {score_value:.3f} (higher is better)."
+    else:
+        notebook_score_text = f"{score_name}: {score_value:.3f} (higher is better)."
+
+    parameters = training["parameters"]
+    if isinstance(parameters, dict):
+        parameter_text = ", ".join(
+            f"{name}={value}" for name, value in sorted(parameters.items())
+        )
+    else:
+        parameter_text = str(parameters)
+    trained_at = str(training["trained_at_utc"]).split("T", maxsplit=1)[0]
+    training_details = (
+        f"{training['model']} | Method: {training['method']} | "
+        f"Source: {training['training_source']} | Years: {training['training_years']} | "
+        f"Trained: {trained_at} | Parameters: {parameter_text}"
+    )
+
+    return {
+        "business_object": business_object,
+        "algorithm": algorithm,
+        "page_title": f"BO{business_object} · {algorithm}",
+        "description": description,
+        "notebook_score_text": notebook_score_text,
+        "training_details": training_details,
+        "source_rows": source_rows,
+        "scored_rows": scored_rows,
+        "unscored_rows": int(summary["unscored_rows"]),
+        "cache_updated_at": str(summary["cache"]["updated_at"]),
+    }
+
+
 def _merge_count_rows(
     grouped: dict[tuple[Any, ...], dict[str, Any]],
     rows: list[dict[str, Any]],
@@ -82,6 +193,7 @@ def _refresh_paged_summary(
     from_year: int,
     to_year: int,
     progress_callback: Callable[[str], None] | None = None,
+    sql_source: str = "azure",
 ) -> dict[str, Any]:
     page_size = settings.MAX_PAGE_SIZE
     group_fields, sum_fields = {
@@ -101,11 +213,32 @@ def _refresh_paged_summary(
 
     while True:
         if business_object == 1:
-            result = score_bo1_page(page, page_size, from_year, to_year, summary_only=True)
+            result = score_bo1_page(
+                page,
+                page_size,
+                from_year,
+                to_year,
+                summary_only=True,
+                source=sql_source,
+            )
         elif business_object == 2:
-            result = score_bo2_page(page, page_size, from_year, to_year, summary_only=True)
+            result = score_bo2_page(
+                page,
+                page_size,
+                from_year,
+                to_year,
+                summary_only=True,
+                source=sql_source,
+            )
         else:
-            result = score_bo4_page(page, page_size, from_year, to_year, summary_only=True)
+            result = score_bo4_page(
+                page,
+                page_size,
+                from_year,
+                to_year,
+                summary_only=True,
+                source=sql_source,
+            )
 
         source_rows += int(result["source_rows"])
         scored_rows += int(result["scored_rows"])
@@ -182,6 +315,7 @@ def _refresh_paged_summary(
 
 def _refresh_bo5_summary(
     progress_callback: Callable[[str], None] | None = None,
+    sql_source: str = "azure",
 ) -> dict[str, Any]:
     page_size = settings.MAX_PAGE_SIZE
     key_fields = ("police_force",)
@@ -197,7 +331,9 @@ def _refresh_bo5_summary(
     scored_rows = 0
     page = 1
     while True:
-        result = score_bo5_holdout_page(page, page_size, summary_only=True)
+        result = score_bo5_holdout_page(
+            page, page_size, summary_only=True, source=sql_source
+        )
         source_rows += int(result["source_rows"])
         scored_rows += int(result["scored_rows"])
         _merge_count_rows(grouped, result["results"], key_fields, sum_fields)
@@ -243,16 +379,21 @@ def refresh_model_summary(
     from_year: int | None = None,
     to_year: int | None = None,
     progress_callback: Callable[[str], None] | None = None,
+    sql_source: str = "azure",
 ) -> dict[str, Any]:
     key = summary_cache_key(business_object, from_year, to_year)
     if business_object in {1, 2, 4}:
         if from_year is None or to_year is None:
             raise ValueError(f"BO{business_object} summaries require a year range.")
         summary = _refresh_paged_summary(
-            business_object, from_year, to_year, progress_callback
+            business_object,
+            from_year,
+            to_year,
+            progress_callback,
+            sql_source=sql_source,
         )
     elif business_object == 3:
-        result = score_bo3_holdout()
+        result = score_bo3_holdout(source=sql_source)
         summary = _finish_summary(
             3,
             result["algorithm"],
@@ -263,7 +404,7 @@ def refresh_model_summary(
             result["performance"],
         )
     elif business_object == 5:
-        summary = _refresh_bo5_summary(progress_callback)
+        summary = _refresh_bo5_summary(progress_callback, sql_source)
     else:
         raise ValueError(f"Unsupported business object: {business_object}.")
 

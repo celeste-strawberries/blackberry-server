@@ -13,7 +13,21 @@ def _odbc_value(value: str) -> str:
     return "{" + value.replace("}", "}}") + "}"
 
 
-def _connection_string() -> str:
+def _connection_string(source: str = "azure") -> str:
+    if source == "local":
+        parts = [
+            f"DRIVER={_odbc_value(settings.LOCAL_SQL_DRIVER)}",
+            f"SERVER={_odbc_value(settings.LOCAL_SQL_HOST)}",
+            f"DATABASE={_odbc_value(settings.LOCAL_SQL_DATABASE)}",
+            "Trusted_Connection=yes",
+            "Encrypt=yes",
+            "TrustServerCertificate=yes",
+            f"Connection Timeout={settings.LOCAL_SQL_TIMEOUT}",
+        ]
+        return ";".join(parts) + ";"
+    if source != "azure":
+        raise ValueError(f"Unsupported BO1 SQL source: {source}")
+
     host = settings.AZURE_SQL_HOST
     server = host if host.startswith("tcp:") else f"tcp:{host},1433"
     parts = [
@@ -59,6 +73,7 @@ def _query_rows(
     page_size: int,
     from_year: int,
     to_year: int | None,
+    source: str = "azure",
 ) -> tuple[list[tuple], list[str]]:
     predicates = ["d.year >= ?"]
     parameters: list[int] = [from_year]
@@ -93,7 +108,8 @@ def _query_rows(
     """
     parameters.extend([(page - 1) * page_size, page_size + 1])
 
-    with closing(pyodbc.connect(_connection_string(), timeout=settings.AZURE_SQL_TIMEOUT)) as connection:
+    timeout = settings.LOCAL_SQL_TIMEOUT if source == "local" else settings.AZURE_SQL_TIMEOUT
+    with closing(pyodbc.connect(_connection_string(source), timeout=timeout)) as connection:
         with closing(connection.cursor()) as cursor:
             cursor.execute(sql, *parameters)
             columns = [column[0] for column in cursor.description]
@@ -106,8 +122,9 @@ def score_bo1_page(
     from_year: int,
     to_year: int | None,
     summary_only: bool = False,
+    source: str = "azure",
 ) -> dict:
-    rows, columns = _query_rows(page, page_size, from_year, to_year)
+    rows, columns = _query_rows(page, page_size, from_year, to_year, source=source)
     has_more = len(rows) > page_size
     rows = rows[:page_size]
     raw = pd.DataFrame.from_records(rows, columns=columns)

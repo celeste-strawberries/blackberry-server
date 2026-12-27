@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
 from importlib.metadata import version as package_version
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, Stratified
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from statsmodels.tsa.statespace.sarimax import SARIMAX
 from xgboost import XGBClassifier
 
 from models.artifact_types import (
@@ -137,6 +139,31 @@ GROUP BY d.year, d.month
 ORDER BY d.year, d.month
 """
 
+BO3_SARIMA_SQL = """
+WITH k AS (
+    SELECT d.year, d.month,
+           SUM(CASE WHEN s.severity_label = 'Fatal' THEN f.casualty_count ELSE 0 END)
+             + SUM(f.casualty_adjusted_severity_serious) AS ksi
+    FROM dbo.Fact_Casualty AS f
+    INNER JOIN dbo.Dim_Time AS t ON t.time_key = f.time_key
+    INNER JOIN dbo.Dim_Date AS d ON d.date_key = t.date_key
+    INNER JOIN dbo.Dim_Severity AS s ON s.severity_key = f.severity_key
+    GROUP BY d.year, d.month
+),
+c AS (
+    SELECT d.year, d.month, SUM(f.collision_count) AS collisions
+    FROM dbo.Fact_Collision AS f
+    INNER JOIN dbo.Dim_Time AS t ON t.time_key = f.time_key
+    INNER JOIN dbo.Dim_Date AS d ON d.date_key = t.date_key
+    GROUP BY d.year, d.month
+)
+SELECT k.year, k.month, CAST(k.ksi AS FLOAT) AS ksi,
+       CAST(c.collisions AS FLOAT) AS collisions
+FROM k
+INNER JOIN c ON c.year = k.year AND c.month = k.month
+ORDER BY k.year, k.month
+"""
+
 BO4_SQL = """
 SELECT
     v.age_of_driver,
@@ -225,18 +252,28 @@ WHERE d.year BETWEEN 2020 AND 2024
 """
 
 
-def _connection_string() -> str:
+def _connection_string(source: str = "azure") -> str:
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "blackberry_server.settings")
     import django
 
     django.setup()
     from api.bo1 import _connection_string as build_connection_string
 
-    return build_connection_string()
+    return build_connection_string(source)
 
 
-def _read_sql(query: str, parameters: tuple[Any, ...] = ()) -> pd.DataFrame:
-    with closing(pyodbc.connect(_connection_string(), timeout=30)) as connection:
+def _read_sql(
+    query: str, parameters: tuple[Any, ...] = (), source: str = "azure"
+) -> pd.DataFrame:
+    connection_string = _connection_string(source)
+    from django.conf import settings
+
+    timeout = (
+        settings.LOCAL_SQL_TIMEOUT
+        if source == "local"
+        else settings.AZURE_SQL_TIMEOUT
+    )
+    with closing(pyodbc.connect(connection_string, timeout=timeout)) as connection:
         with connection.cursor() as cursor:
             cursor.execute(query, *parameters)
             columns = [description[0] for description in cursor.description]
@@ -303,12 +340,16 @@ def train_bo2() -> Path:
     return _save_artifact("bo2_geo_dbscan.pkl", artifact)
 
 
-def _monthly_bo3(start_year: int = 2020) -> pd.DataFrame:
+def _monthly_bo3(start_year: int = 2020, source: str = "azure") -> pd.DataFrame:
     if not 2020 <= start_year <= 2023:
         raise ValueError("BO3 aggregation start year must be between 2020 and 2023.")
     with ThreadPoolExecutor(max_workers=2) as executor:
-        collision_query = executor.submit(_read_sql, BO3_COLLISION_SQL, (start_year,))
-        casualty_query = executor.submit(_read_sql, BO3_CASUALTY_SQL, (start_year,))
+        collision_query = executor.submit(
+            _read_sql, BO3_COLLISION_SQL, (start_year,), source=source
+        )
+        casualty_query = executor.submit(
+            _read_sql, BO3_CASUALTY_SQL, (start_year,), source=source
+        )
         collision = collision_query.result()
         casualty = casualty_query.result()
     monthly = collision.merge(casualty, on=["year", "month"], how="outer")
@@ -439,6 +480,159 @@ def train_bo3() -> Path:
     }
     print("BO3 holdout:", metrics)
     return _save_artifact("bo3_extra_trees_delta.pkl", artifact)
+
+
+def _sarima_exog(index: pd.DatetimeIndex) -> pd.DataFrame:
+    covid = (index >= "2020-03-01") & (index <= "2021-05-01")
+    return pd.DataFrame({"covid": covid.astype(float)}, index=index)
+
+
+def _fit_sarima(
+    series: pd.Series,
+    exog: pd.DataFrame,
+    order: tuple[int, int, int],
+    seasonal_order: tuple[int, int, int, int],
+) -> Any:
+    return SARIMAX(
+        series,
+        exog=exog,
+        order=order,
+        seasonal_order=seasonal_order,
+        enforce_stationarity=True,
+        enforce_invertibility=True,
+    ).fit(disp=False)
+
+
+def _select_sarima_order(
+    series: pd.Series, exog: pd.DataFrame
+) -> tuple[tuple[int, int, int], tuple[int, int, int, int]]:
+    best: tuple[float, tuple[int, int, int], tuple[int, int, int, int]] | None = None
+    for p, d, q, seasonal_p, seasonal_d, seasonal_q in product(
+        [0, 1, 2], [1], [0, 1], [0, 1], [1], [0, 1]
+    ):
+        order = (p, d, q)
+        seasonal_order = (seasonal_p, seasonal_d, seasonal_q, 12)
+        try:
+            fitted = _fit_sarima(series, exog, order, seasonal_order)
+        except (ValueError, RuntimeError, np.linalg.LinAlgError):
+            continue
+        if np.isfinite(fitted.aic) and (best is None or fitted.aic < best[0]):
+            best = (float(fitted.aic), order, seasonal_order)
+    if best is None:
+        raise ValueError("BO3 SARIMA could not fit any candidate model.")
+    return best[1], best[2]
+
+
+def _fit_sarima_metric(series: pd.Series, horizon: int = 12) -> dict[str, Any]:
+    if len(series) < 36:
+        raise ValueError(
+            f"BO3 SARIMA needs at least 36 monthly observations; received {len(series)}."
+        )
+    if not np.isfinite(series.to_numpy(dtype=float)).all():
+        raise ValueError("BO3 SARIMA requires finite monthly values.")
+    if (series.iloc[-horizon:] == 0).any():
+        raise ValueError("BO3 SARIMA holdout MAPE is undefined for zero actual values.")
+
+    training = series.iloc[:-horizon]
+    holdout = series.iloc[-horizon:]
+    training_exog = _sarima_exog(pd.DatetimeIndex(training.index))
+    holdout_exog = _sarima_exog(pd.DatetimeIndex(holdout.index))
+    order, seasonal_order = _select_sarima_order(training, training_exog)
+
+    validation_model = _fit_sarima(training, training_exog, order, seasonal_order)
+    predictions = np.asarray(
+        validation_model.get_forecast(steps=horizon, exog=holdout_exog).predicted_mean,
+        dtype=float,
+    )
+    actual = holdout.to_numpy(dtype=float)
+    if len(predictions) != horizon or not np.isfinite(predictions).all():
+        raise ValueError("BO3 SARIMA produced invalid holdout predictions.")
+    mape = float(np.mean(np.abs((actual - predictions) / actual)))
+
+    model = _fit_sarima(series, _sarima_exog(pd.DatetimeIndex(series.index)), order, seasonal_order)
+    model_label = f"SARIMA{order}x{seasonal_order[:3]}[12] + COVID dummy"
+    return {
+        "model": model,
+        "model_label": model_label,
+        "order": order,
+        "seasonal_order": seasonal_order,
+        "mape_holdout": mape,
+        "backtest": pd.Series(predictions, index=holdout.index, dtype=float),
+    }
+
+
+def train_bo3_sarima() -> Path:
+    monthly = _read_sql(BO3_SARIMA_SQL)
+    required_columns = {"year", "month", "ksi", "collisions"}
+    missing_columns = sorted(required_columns - set(monthly.columns))
+    if missing_columns:
+        raise ValueError(f"BO3 SARIMA query is missing columns: {', '.join(missing_columns)}.")
+    if monthly.empty:
+        raise ValueError("BO3 SARIMA query returned no monthly observations.")
+    if monthly[["year", "month"]].duplicated().any():
+        raise ValueError("BO3 SARIMA query returned duplicate year/month rows.")
+
+    monthly["month_start"] = pd.to_datetime(
+        {
+            "year": monthly["year"].astype(int),
+            "month": monthly["month"].astype(int),
+            "day": 1,
+        }
+    )
+    series = (
+        monthly.set_index("month_start")[["ksi", "collisions"]]
+        .astype(float)
+        .sort_index()
+    )
+    expected_months = pd.date_range(series.index.min(), series.index.max(), freq="MS")
+    series = series.reindex(expected_months)
+    if series.isna().any().any():
+        raise ValueError("BO3 SARIMA requires complete, contiguous monthly warehouse data.")
+    if not np.isfinite(series.to_numpy(dtype=float)).all() or (series < 0).any().any():
+        raise ValueError("BO3 SARIMA requires finite, non-negative monthly counts.")
+
+    outcomes = {
+        "KSI": _fit_sarima_metric(series["ksi"]),
+        "Collisions": _fit_sarima_metric(series["collisions"]),
+    }
+    years = sorted({int(year) for year in series.index.year})
+    metadata = {
+        **_metadata("BO3 SARIMA monthly forecast", years),
+        "algorithm": "Seasonal ARIMA with COVID intervention",
+        "target": "Monthly KSI and collision counts",
+        "statsmodels_version": package_version("statsmodels"),
+        "training_start_month": series.index.min().strftime("%Y-%m-%d"),
+        "training_end_month": series.index.max().strftime("%Y-%m-%d"),
+        "forecast_horizon": 12,
+        "holdout_months": 12,
+        "validation": "Select order on pre-holdout data; evaluate the final 12 months; refit on all months.",
+        "series": {
+            metric: {
+                "model": outcome["model_label"],
+                "order": list(outcome["order"]),
+                "seasonal_order": list(outcome["seasonal_order"]),
+                "mape_holdout": outcome["mape_holdout"],
+            }
+            for metric, outcome in outcomes.items()
+        },
+        "metrics": {
+            metric: {"mape_holdout": outcome["mape_holdout"]}
+            for metric, outcome in outcomes.items()
+        },
+    }
+    artifact = {
+        "metadata": metadata,
+        "models": {metric: outcome["model"] for metric, outcome in outcomes.items()},
+        "history": {
+            "KSI": series["ksi"].rename("KSI"),
+            "Collisions": series["collisions"].rename("Collisions"),
+        },
+        "backtest": {metric: outcome["backtest"] for metric, outcome in outcomes.items()},
+    }
+    for metric, outcome in outcomes.items():
+        print(f"BO3 {metric} SARIMA holdout MAPE: {outcome['mape_holdout']:.1%}")
+    return _save_artifact("bo3_sarima.pkl", artifact)
+
 
 def train_bo4() -> Path:
     raw = _read_sql(BO4_SQL)
@@ -800,6 +994,9 @@ def main() -> None:
     for bo in args.bos:
         print(f"Training BO{bo}...")
         TRAINERS[bo]()
+        if bo == 3:
+            print("Training BO3 SARIMA...")
+            train_bo3_sarima()
 
 
 if __name__ == "__main__":

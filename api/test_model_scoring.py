@@ -60,7 +60,7 @@ class ModelScoringTests(SimpleTestCase):
         with override_settings(BO1_MODEL_PATH="unused.pkl"):
             result = score_bo1_page(1, 10, 2020, 2024, summary_only=True)
 
-        query_rows.assert_called_once_with(1, 10, 2020, 2024)
+        query_rows.assert_called_once_with(1, 10, 2020, 2024, source="azure")
         self.assertEqual(
             result["results"],
             [
@@ -130,14 +130,14 @@ class ModelScoringTests(SimpleTestCase):
                 for row in rows
             ]
         )
-        def fake_read_sql(query, _parameters):
+        def fake_read_sql(query, _parameters, source="azure"):
             return collision if query == BO3_COLLISION_SQL else casualty
 
         with patch("models.train_artifacts._read_sql", side_effect=fake_read_sql) as read_sql:
             monthly = _monthly_bo3(start_year=2023)
 
-        read_sql.assert_any_call(BO3_COLLISION_SQL, (2023,))
-        read_sql.assert_any_call(BO3_CASUALTY_SQL, (2023,))
+        read_sql.assert_any_call(BO3_COLLISION_SQL, (2023,), source="azure")
+        read_sql.assert_any_call(BO3_CASUALTY_SQL, (2023,), source="azure")
         january_2024 = monthly.loc[pd.Period("2024-01", freq="M")]
         self.assertEqual(january_2024["trend"], 48)
         self.assertEqual(january_2024["ksi_adjusted_lag12"], 4.0)

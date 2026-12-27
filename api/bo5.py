@@ -118,7 +118,9 @@ def _features_for_page(data: pd.DataFrame, usual_load: dict[Any, float], preproc
     return features[preprocessing["selected_features"]]
 
 
-def score_bo5_holdout_page(page: int, page_size: int, summary_only: bool = False) -> dict[str, Any]:
+def score_bo5_holdout_page(
+    page: int, page_size: int, summary_only: bool = False, source: str = "azure"
+) -> dict[str, Any]:
     path = Path(settings.BO5_MODEL_PATH)
     if not path.is_file():
         raise FileNotFoundError(f"BO5 XGBoost artifact not found: {path}")
@@ -132,9 +134,11 @@ def score_bo5_holdout_page(page: int, page_size: int, summary_only: bool = False
     ):
         raise ValueError("Invalid BO5 XGBoost artifact.")
 
-    usual_rows = read_warehouse(USUAL_LOAD_SQL)
+    usual_rows = read_warehouse(USUAL_LOAD_SQL, source=source)
     usual_load = dict(zip(usual_rows["police_force"], usual_rows["usual_load"].astype(float)))
-    rows = read_warehouse(HOLDOUT_SQL, ((page - 1) * page_size, page_size + 1))
+    rows = read_warehouse(
+        HOLDOUT_SQL, ((page - 1) * page_size, page_size + 1), source=source
+    )
     has_more = len(rows) > page_size
     rows = rows.iloc[:page_size].copy()
     if rows.empty:

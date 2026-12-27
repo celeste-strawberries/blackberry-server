@@ -1,9 +1,11 @@
+from io import StringIO
 from unittest.mock import patch
 
 import pyodbc
+from django.core.management import call_command
 from django.test import SimpleTestCase, override_settings
 
-from api.bo1 import _connection_string
+from api.bo1 import _connection_string, _query_rows
 
 
 class AzureConnectionStringTests(SimpleTestCase):
@@ -14,7 +16,7 @@ class AzureConnectionStringTests(SimpleTestCase):
         AZURE_SQL_AUTH_MODE="ActiveDirectoryIntegrated",
     )
     def test_integrated_auth_uses_a_supported_odbc_mode(self):
-        connection_string = _connection_string()
+        connection_string = _connection_string("azure")
 
         self.assertIn("Authentication=ActiveDirectoryIntegrated", connection_string)
         self.assertNotIn("ActiveDirectoryDefault", connection_string)
@@ -26,7 +28,78 @@ class AzureConnectionStringTests(SimpleTestCase):
     )
     def test_sql_password_auth_requires_credentials(self):
         with self.assertRaisesRegex(RuntimeError, "requires AZURE_SQL_USERNAME"):
-            _connection_string()
+            _connection_string("azure")
+
+
+class LocalConnectionStringTests(SimpleTestCase):
+    @override_settings(
+        LOCAL_SQL_HOST="localhost",
+        LOCAL_SQL_DATABASE="DW_RoadSafety",
+        LOCAL_SQL_DRIVER="ODBC Driver 18 for SQL Server",
+        LOCAL_SQL_TIMEOUT=12,
+    )
+    def test_local_connection_uses_windows_auth_and_trusts_local_server_certificate(self):
+        connection_string = _connection_string("local")
+
+        self.assertIn("SERVER={localhost}", connection_string)
+        self.assertIn("DATABASE={DW_RoadSafety}", connection_string)
+        self.assertIn("Trusted_Connection=yes", connection_string)
+        self.assertIn("TrustServerCertificate=yes", connection_string)
+        self.assertNotIn("UID=", connection_string)
+        self.assertNotIn("PWD=", connection_string)
+        self.assertIn("Connection Timeout=12", connection_string)
+
+    def test_unsupported_source_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported BO1 SQL source"):
+            _connection_string("unknown")
+
+    @override_settings(
+        LOCAL_SQL_HOST="localhost",
+        LOCAL_SQL_DATABASE="DW_RoadSafety",
+        LOCAL_SQL_DRIVER="ODBC Driver 18 for SQL Server",
+        LOCAL_SQL_TIMEOUT=12,
+    )
+    @patch("api.bo1.pyodbc.connect")
+    def test_bo1_query_uses_the_selected_local_source(self, connect):
+        connection = connect.return_value
+        connection.cursor.return_value.description = [("collision_index",)]
+        connection.cursor.return_value.fetchall.return_value = []
+
+        _query_rows(page=1, page_size=10, from_year=2020, to_year=2024, source="local")
+
+        connect.assert_called_once_with(_connection_string("local"), timeout=12)
+
+
+class RefreshModelSummariesCommandTests(SimpleTestCase):
+    @patch("api.management.commands.refresh_model_summaries.refresh_model_summary")
+    def test_local_option_uses_local_source_for_bo1(self, refresh_summary):
+        refresh_summary.return_value = {"scored_rows": 1, "results": [{}]}
+
+        call_command(
+            "refresh_model_summaries",
+            "-local",
+            "--bos",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            stdout=StringIO(),
+        )
+
+        self.assertEqual(refresh_summary.call_count, 5)
+        self.assertEqual(
+            [call.kwargs["sql_source"] for call in refresh_summary.call_args_list],
+            ["local"] * 5,
+        )
+
+    @patch("api.management.commands.refresh_model_summaries.refresh_model_summary")
+    def test_default_source_remains_azure_for_bo1(self, refresh_summary):
+        refresh_summary.return_value = {"scored_rows": 1, "results": [{}]}
+
+        call_command("refresh_model_summaries", "--bos", "1", stdout=StringIO())
+
+        self.assertEqual(refresh_summary.call_args.kwargs["sql_source"], "azure")
 
 
 class ApiEndpointTests(SimpleTestCase):
@@ -50,7 +123,7 @@ class ApiEndpointTests(SimpleTestCase):
         response = self.client.get("/api/v1/bo1/scenarios/")
 
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["detail"], "Azure SQL query failed.")
+        self.assertEqual(response.json()["detail"], "Warehouse SQL query failed.")
 
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     def test_each_model_test_page_renders(self):
@@ -183,6 +256,96 @@ class ApiEndpointTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["results"][0]["collision_count"], 4)
         self.assertEqual(response["Cache-Control"], "no-store")
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.build_mlops_snapshot")
+    @patch("api.views.get_model_summary")
+    def test_model_insights_metadata_endpoint_returns_cached_model_descriptions(
+        self, get_summary, build_snapshot
+    ):
+        summaries = []
+        mlops_snapshots = []
+        performance_by_bo = {
+            1: {"cluster_count": 2},
+            2: {"clusters": 2, "noise_rows": 1, "noise_fraction": 0.1},
+            3: {
+                "rmse": 12.0,
+                "rolling_mean_baseline_rmse": 15.0,
+            },
+            4: {"clusters": 4, "training_silhouette_sample": 0.4},
+            5: {
+                "holdout_year": 2025,
+                "accuracy": 0.8,
+                "precision_not_attended": 0.7,
+                "recall_not_attended": 0.6,
+                "f1_not_attended": 0.65,
+            },
+        }
+        for business_object, performance in performance_by_bo.items():
+            summaries.append(
+                {
+                    "business_object": business_object,
+                    "algorithm": f"Algorithm {business_object}",
+                    "source_rows": 100,
+                    "scored_rows": 90,
+                    "unscored_rows": 10,
+                    "performance": performance,
+                    "results": (
+                        [{"month": "2025-01"}]
+                        if business_object == 3
+                        else [{"private_chart_row": True}]
+                    ),
+                    "cache": {"updated_at": "2026-12-27T00:00:00+00:00"},
+                }
+            )
+        get_summary.side_effect = summaries
+        artifact_metrics_by_bo = {
+            1: {"silhouette_hamming": 0.456},
+            2: {"noise_fraction": 0.2},
+            3: {"holdout_rmse": 12.0},
+            4: {"silhouette_sample": 0.4},
+            5: {"holdout_auc": 0.8},
+        }
+        for business_object, artifact_metrics in artifact_metrics_by_bo.items():
+            mlops_snapshots.append(
+                {
+                    "training": {
+                        "model": f"Notebook Model {business_object}",
+                        "method": "Notebook export",
+                        "training_source": "Test source",
+                        "training_years": "2020-2024",
+                        "trained_at_utc": "2026-12-26T00:00:00+00:00",
+                        "parameters": {"k": 3},
+                    },
+                    "tracking": {"artifact_metrics": artifact_metrics},
+                }
+            )
+        build_snapshot.side_effect = mlops_snapshots
+
+        response = self.client.get(
+            "/api/v1/model-insights/metadata/?from_year=2021&to_year=2025"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        self.assertEqual(len(results), 5)
+        self.assertEqual([item["business_object"] for item in results], [1, 2, 3, 4, 5])
+        self.assertNotIn("results", results[0])
+        self.assertIn("2025", results[2]["description"])
+        self.assertIn("Notebook holdout RMSE: 12.0", results[2]["notebook_score_text"])
+        self.assertIn("Parameters: k=3", results[4]["training_details"])
+        self.assertEqual(get_summary.call_args_list[0].args, (1, 2021, 2025))
+        self.assertEqual(get_summary.call_args_list[2].args, (3,))
+        self.assertEqual(build_snapshot.call_count, 5)
+        self.assertEqual(response["Cache-Control"], "no-store")
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.get_model_summary", return_value=None)
+    def test_model_insights_metadata_requires_all_summaries(self, _get_summary):
+        response = self.client.get("/api/v1/model-insights/metadata/")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("BO1 model summary is not cached", response.json()["detail"])
 
     @override_settings(DEBUG=True)
     @patch("api.views.refresh_model_summary", return_value={"algorithm": "DBSCAN", "results": []})

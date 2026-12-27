@@ -1,0 +1,1 @@
+the models and the django should be hosted from this endpoint , make sure it's deployabl in the future , wrok here for the models , then idk find a way to run this code from powerbi maybe or make a local endpoint to test or sth ,this should also connect to the azure db

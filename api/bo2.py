@@ -58,10 +58,19 @@ def _load_index(model_path: str) -> tuple[dict[str, Any], NearestNeighbors, np.n
 
 
 def score_bo2_page(
-    page: int, page_size: int, from_year: int, to_year: int, summary_only: bool = False
+    page: int,
+    page_size: int,
+    from_year: int,
+    to_year: int,
+    summary_only: bool = False,
+    source: str = "azure",
 ) -> dict[str, Any]:
     artifact, index, core_labels = _load_index(str(settings.BO2_MODEL_PATH))
-    rows = read_warehouse(SQL, (from_year, to_year, (page - 1) * page_size, page_size + 1))
+    rows = read_warehouse(
+        SQL,
+        (from_year, to_year, (page - 1) * page_size, page_size + 1),
+        source=source,
+    )
     has_more = len(rows) > page_size
     rows = rows.iloc[:page_size].copy()
     points = rows[["location_easting_osgr", "location_northing_osgr"]].to_numpy(dtype=float) / 1000.0

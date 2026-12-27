@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.staticfiles",
     "api",
+    "powerbi.apps.PowerbiConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -47,7 +48,7 @@ TEMPLATES = [
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": ":memory:",
+        "NAME": BASE_DIR / "db.sqlite3",
     }
 }
 
@@ -67,6 +68,10 @@ AZURE_SQL_AUTH_MODE = os.environ.get("AZURE_SQL_AUTH_MODE", "SqlPassword")
 AZURE_SQL_USERNAME = os.environ.get("AZURE_SQL_USERNAME", "")
 AZURE_SQL_PASSWORD = os.environ.get("AZURE_SQL_PASSWORD", "")
 AZURE_SQL_TIMEOUT = int(os.environ.get("AZURE_SQL_TIMEOUT", "30"))
+LOCAL_SQL_HOST = os.environ.get("LOCAL_SQL_HOST", "localhost")
+LOCAL_SQL_DATABASE = os.environ.get("LOCAL_SQL_DATABASE", "DW_RoadSafety")
+LOCAL_SQL_DRIVER = os.environ.get("LOCAL_SQL_DRIVER", AZURE_SQL_DRIVER)
+LOCAL_SQL_TIMEOUT = int(os.environ.get("LOCAL_SQL_TIMEOUT", str(AZURE_SQL_TIMEOUT)))
 
 _model_path = Path(
     os.environ.get(
@@ -84,6 +89,7 @@ def _model_path_setting(environment_name: str, filename: str) -> Path:
 
 BO2_MODEL_PATH = _model_path_setting("BLACKBERRY_BO2_MODEL_PATH", "bo2_geo_dbscan.pkl")
 BO3_MODEL_PATH = _model_path_setting("BLACKBERRY_BO3_MODEL_PATH", "bo3_extra_trees_delta.pkl")
+BO3_SARIMA_MODEL_PATH = _model_path_setting("BLACKBERRY_BO3_SARIMA_MODEL_PATH", "bo3_sarima.pkl")
 BO4_MODEL_PATH = _model_path_setting("BLACKBERRY_BO4_MODEL_PATH", "bo4_ward_cah_k4.pkl")
 BO5_MODEL_PATH = _model_path_setting("BLACKBERRY_BO5_MODEL_PATH", "bo5_tuned_xgboost.pkl")
 MAX_PAGE_SIZE = int(os.environ.get("BLACKBERRY_MAX_PAGE_SIZE", "25000"))
