@@ -59,7 +59,6 @@ def _query_rows(
     page_size: int,
     from_year: int,
     to_year: int | None,
-    summary_only: bool = False,
 ) -> tuple[list[tuple], list[str]]:
     predicates = ["d.year >= ?"]
     parameters: list[int] = [from_year]
@@ -101,7 +100,13 @@ def _query_rows(
             return [tuple(row) for row in cursor.fetchall()], columns
 
 
-def score_bo1_page(page: int, page_size: int, from_year: int, to_year: int | None) -> dict:
+def score_bo1_page(
+    page: int,
+    page_size: int,
+    from_year: int,
+    to_year: int | None,
+    summary_only: bool = False,
+) -> dict:
     rows, columns = _query_rows(page, page_size, from_year, to_year)
     has_more = len(rows) > page_size
     rows = rows[:page_size]

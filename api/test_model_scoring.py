@@ -10,6 +10,7 @@ import pandas as pd
 from django.test import SimpleTestCase, override_settings
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
+from api.bo1 import score_bo1_page
 from api.bo2 import _load_index, score_bo2_page
 from api.bo3 import score_bo3_holdout
 from api.bo4 import score_bo4_page
@@ -42,6 +43,36 @@ class _TestAssigner:
 
 
 class ModelScoringTests(SimpleTestCase):
+    @patch("api.bo1._query_rows", return_value=([("c1", 5), ("c2", 5)], ["collision_index", "time_key"]))
+    @patch(
+        "api.bo1.score_bo1_kmodes",
+        return_value=pd.DataFrame(
+            {
+                "time_key": [5, 5],
+                "kmodes_cluster": [1, 1],
+                "scenario_name": ["Urban evening", "Urban evening"],
+            }
+        ),
+    )
+    def test_bo1_summary_page_accepts_summary_mode_and_groups_scores(
+        self, _score, query_rows
+    ):
+        with override_settings(BO1_MODEL_PATH="unused.pkl"):
+            result = score_bo1_page(1, 10, 2020, 2024, summary_only=True)
+
+        query_rows.assert_called_once_with(1, 10, 2020, 2024)
+        self.assertEqual(
+            result["results"],
+            [
+                {
+                    "time_key": 5,
+                    "kmodes_cluster": 1,
+                    "scenario_name": "Urban evening",
+                    "collision_count": 2,
+                }
+            ],
+        )
+
     def test_bo3_short_dw_window_preserves_2024_lag_and_trend_features(self):
         rows = [
             {"year": year, "month": month}
