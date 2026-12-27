@@ -87,9 +87,7 @@ with Power BI report access
 may still reach other report content outside this app. Viewers also sign in to
 Power BI, and the embed report must be shared with them there.
 
-Within a tab, all report pages the user is authorized to see preload at startup
-while the selected page appears immediately.
-The sidebar lists BOs as modules and shows only the active BO's page list;
-navigation keeps loaded iframes alive without reloading Django. Preloaded pages
-use browser memory and network bandwidth until the tab is closed, so loading all
-BOs at once increases startup data usage.
+The sidebar lists BOs as modules and shows only the active BO's page list.
+Navigation reuses one Power BI iframe and changes its report page URL instead of
+preloading a separate authenticated iframe for every page. This avoids
+simultaneous Power BI sign-in flows and reduces startup network and memory use.

@@ -275,43 +275,16 @@
       const reportViewport = document.getElementById("report-viewport");
       const djangoNavigation = document.getElementById("django-report-navigation");
       const currentPagesHeading = document.getElementById("current-pages-heading");
-      const reportFrames = new Map();
       const initialReportFrame = document.getElementById("powerbi-report-frame");
       const pageLinks = [...djangoNavigation.querySelectorAll(".page-link")];
       const moduleLinks = [...djangoNavigation.querySelectorAll(".module-link")];
       const businessObjectSections = [
         ...djangoNavigation.querySelectorAll("[data-business-object-section]"),
       ];
-      reportFrames.set(initialReportFrame.dataset.reportPage, initialReportFrame);
       const reportPageWidth = 1480;
       const reportPageHeight = 720;
       const reportSidebarWidth = 200;
       const reportContentWidth = 1280;
-
-      function getOrCreateReportFrame(pageLink) {
-        const pageName = pageLink.dataset.reportPage;
-        let frame = reportFrames.get(pageName);
-        if (!frame) {
-          frame = document.createElement("iframe");
-          frame.className = "powerbi-report-frame";
-          frame.dataset.reportPage = pageName;
-          frame.title =
-            `BO${pageLink.dataset.businessObject} ${pageLink.textContent.trim()} Power BI report`;
-          frame.allowFullscreen = true;
-          frame.loading = "eager";
-          frame.src = pageLink.dataset.embedUrl;
-          frame.hidden = true;
-          reportViewport.appendChild(frame);
-          reportFrames.set(pageName, frame);
-        }
-        return frame;
-      }
-
-      function preloadAllReportPages() {
-        for (const pageLink of pageLinks) {
-          getOrCreateReportFrame(pageLink);
-        }
-      }
 
       function activateReportPage(pageName, updateHistory = true) {
         const pageLink = pageLinks.find(
@@ -322,10 +295,13 @@
         }
 
         const businessObject = pageLink.dataset.businessObject;
-        getOrCreateReportFrame(pageLink);
-        for (const [cachedPage, cachedFrame] of reportFrames) {
-          cachedFrame.hidden = cachedPage !== pageName;
+        if (initialReportFrame.src !== pageLink.dataset.embedUrl) {
+          initialReportFrame.src = pageLink.dataset.embedUrl;
         }
+        initialReportFrame.dataset.reportPage = pageName;
+        initialReportFrame.dataset.businessObject = businessObject;
+        initialReportFrame.title =
+          `BO${businessObject} ${pageLink.textContent.trim()} Power BI report`;
         for (const link of pageLinks) {
           if (link === pageLink) {
             link.setAttribute("aria-current", "page");
@@ -416,10 +392,8 @@
         reportViewport.style.width = `${reportContentWidth}px`;
         reportViewport.style.height = `${reportPageHeight}px`;
         reportViewport.style.transform = `scale(${scale})`;
-        for (const frame of reportFrames.values()) {
-          frame.style.left = "0px";
-          frame.style.transform = "none";
-        }
+        initialReportFrame.style.left = "0px";
+        initialReportFrame.style.transform = "none";
         djangoNavigation.style.left = `${offsetX}px`;
         djangoNavigation.style.top = `${offsetY}px`;
         djangoNavigation.style.width = `${reportSidebarWidth}px`;
@@ -434,7 +408,6 @@
         window.addEventListener("resize", alignNavigationOverlay);
       }
       alignNavigationOverlay();
-      preloadAllReportPages();
     </script>
   </body>
 </html>
