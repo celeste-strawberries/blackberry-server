@@ -16,7 +16,11 @@ from api.views import (
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("healthz", healthz, name="healthz"),
-    path("", RedirectView.as_view(url="/test/", permanent=False), name="home"),
+    path(
+        "",
+        RedirectView.as_view(pattern_name="powerbi:dashboard", permanent=False),
+        name="home",
+    ),
     path("test", model_test_dashboard, name="model-test-dashboard-no-slash"),
     path("test/", model_test_dashboard, name="model-test-dashboard"),
     path("test/3/sarima/", model_sarima_page, name="model-sarima-page"),

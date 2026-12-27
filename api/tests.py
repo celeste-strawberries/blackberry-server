@@ -127,6 +127,15 @@ class ModelArtifactCompatibilityTests(SimpleTestCase):
 
 
 class ApiEndpointTests(TestCase):
+    def test_homepage_redirects_to_powerbi_dashboard(self):
+        response = self.client.get("/")
+
+        self.assertRedirects(
+            response,
+            "/powerbi/",
+            fetch_redirect_response=False,
+        )
+
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     def test_health_endpoint_is_live(self):
         response = self.client.get("/healthz")
