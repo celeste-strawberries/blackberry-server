@@ -15,11 +15,14 @@ class PowerBIDashboardTests(TestCase):
         PowerBIUserAccess.objects.create(user=self.user, bo1=True, bo3=True)
         self.client.force_login(self.user)
 
-    def test_dashboard_lists_only_assigned_business_objects(self):
+    def test_dashboard_redirects_to_first_assigned_business_object(self):
         response = self.client.get(reverse("powerbi:dashboard"))
 
-        self.assertContains(response, "BO1")
-        self.assertNotContains(response, "BO2")
+        self.assertRedirects(
+            response,
+            reverse("powerbi:bo-dashboard", args=[1]),
+            fetch_redirect_response=False,
+        )
 
     @override_settings(POWERBI_EMBED_URL="https://app.powerbi.com/reportEmbed?reportId=abc&autoAuth=true")
     def test_sidebar_shows_allowed_business_objects_and_their_report_pages(self):

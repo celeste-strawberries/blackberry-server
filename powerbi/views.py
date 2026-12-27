@@ -31,13 +31,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     business_objects = _visible_business_objects(request.user)
     if not business_objects:
         return render(request, "powerbi/no_access.html", status=403)
-    if len(business_objects) == 1:
-        return redirect("powerbi:bo-dashboard", business_object=business_objects[0])
-    return render(
-        request,
-        "powerbi/dashboard_index.html",
-        {"business_objects": business_objects},
-    )
+    return redirect("powerbi:bo-dashboard", business_object=business_objects[0])
 
 
 @never_cache
