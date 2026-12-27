@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -77,7 +78,10 @@ def _finish_summary(
 
 
 def _refresh_paged_summary(
-    business_object: int, from_year: int, to_year: int
+    business_object: int,
+    from_year: int,
+    to_year: int,
+    progress_callback: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     page_size = settings.MAX_PAGE_SIZE
     group_fields, sum_fields = {
@@ -109,6 +113,11 @@ def _refresh_paged_summary(
         if page == 1:
             performance = dict(result.get("performance", {}))
         _merge_count_rows(grouped, result["results"], group_fields, sum_fields)
+        if progress_callback is not None:
+            progress_callback(
+                f"page {page} complete: {result['source_rows']:,} rows "
+                f"({result['scored_rows']:,} scored); {source_rows:,} source rows total."
+            )
         next_page = result.get("next_page")
         if next_page is None:
             break
@@ -171,7 +180,9 @@ def _refresh_paged_summary(
     )
 
 
-def _refresh_bo5_summary() -> dict[str, Any]:
+def _refresh_bo5_summary(
+    progress_callback: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     page_size = settings.MAX_PAGE_SIZE
     key_fields = ("police_force",)
     sum_fields = (
@@ -190,6 +201,11 @@ def _refresh_bo5_summary() -> dict[str, Any]:
         source_rows += int(result["source_rows"])
         scored_rows += int(result["scored_rows"])
         _merge_count_rows(grouped, result["results"], key_fields, sum_fields)
+        if progress_callback is not None:
+            progress_callback(
+                f"page {page} complete: {result['source_rows']:,} rows "
+                f"scored; {source_rows:,} source rows total."
+            )
         next_page = result.get("next_page")
         if next_page is None:
             break
@@ -223,13 +239,18 @@ def _refresh_bo5_summary() -> dict[str, Any]:
 
 
 def refresh_model_summary(
-    business_object: int, from_year: int | None = None, to_year: int | None = None
+    business_object: int,
+    from_year: int | None = None,
+    to_year: int | None = None,
+    progress_callback: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     key = summary_cache_key(business_object, from_year, to_year)
     if business_object in {1, 2, 4}:
         if from_year is None or to_year is None:
             raise ValueError(f"BO{business_object} summaries require a year range.")
-        summary = _refresh_paged_summary(business_object, from_year, to_year)
+        summary = _refresh_paged_summary(
+            business_object, from_year, to_year, progress_callback
+        )
     elif business_object == 3:
         result = score_bo3_holdout()
         summary = _finish_summary(
@@ -242,7 +263,7 @@ def refresh_model_summary(
             result["performance"],
         )
     elif business_object == 5:
-        summary = _refresh_bo5_summary()
+        summary = _refresh_bo5_summary(progress_callback)
     else:
         raise ValueError(f"Unsupported business object: {business_object}.")
 

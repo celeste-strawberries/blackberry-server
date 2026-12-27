@@ -30,16 +30,25 @@ class Command(BaseCommand):
         if to_year is not None and not from_year <= to_year <= 2100:
             raise CommandError("--to-year must be between --from-year and 2100.")
 
+        def report_progress(message: str) -> None:
+            self.stdout.write(f"  {message}")
+            self.stdout.flush()
+
         for business_object in options["bos"]:
+            self.stdout.write(f"BO{business_object}: starting summary refresh.")
+            self.stdout.flush()
             try:
                 if business_object in {1, 2, 4}:
                     summary = refresh_model_summary(
                         business_object,
                         from_year,
                         to_year if to_year is not None else date.today().year,
+                        progress_callback=report_progress,
                     )
                 else:
-                    summary = refresh_model_summary(business_object)
+                    summary = refresh_model_summary(
+                        business_object, progress_callback=report_progress
+                    )
             except (FileNotFoundError, RuntimeError, ValueError, TypeError, KeyError) as error:
                 raise CommandError(f"BO{business_object} summary refresh failed: {error}") from error
 

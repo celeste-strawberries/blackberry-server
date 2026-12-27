@@ -48,13 +48,16 @@ class ModelSummaryTests(SimpleTestCase):
             },
         ]
 
-        summary = _refresh_paged_summary(1, 2020, 2024)
+        progress = []
+        summary = _refresh_paged_summary(1, 2020, 2024, progress.append)
 
         self.assertEqual((summary["source_rows"], summary["scored_rows"], summary["unscored_rows"]), (5, 4, 1))
         self.assertEqual(summary["performance"]["scenario_counts"], {"Scenario A": 4, "Scenario B": 1})
         self.assertEqual(len(summary["results"]), 2)
         self.assertEqual(summary["results"][0]["collision_count"], 4)
         self.assertEqual([call.args[0] for call in score_page.call_args_list], [1, 2])
+        self.assertEqual(len(progress), 2)
+        self.assertIn("5 source rows total", progress[1])
 
     @override_settings(MAX_PAGE_SIZE=1000)
     @patch("api.model_summaries.score_bo5_holdout_page")
