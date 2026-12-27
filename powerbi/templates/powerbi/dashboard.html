@@ -307,11 +307,9 @@
         return frame;
       }
 
-      function preloadBusinessObject(businessObject) {
+      function preloadAllReportPages() {
         for (const pageLink of pageLinks) {
-          if (pageLink.dataset.businessObject === businessObject) {
-            getOrCreateReportFrame(pageLink);
-          }
+          getOrCreateReportFrame(pageLink);
         }
       }
 
@@ -347,8 +345,6 @@
           const sectionObject = section.dataset.businessObjectSection;
           section.hidden = sectionObject !== businessObject;
         }
-        preloadBusinessObject(businessObject);
-
         if (updateHistory) {
           window.history.pushState({ pageName }, "", pageLink.href);
         }
@@ -438,7 +434,7 @@
         window.addEventListener("resize", alignNavigationOverlay);
       }
       alignNavigationOverlay();
-      preloadBusinessObject(initialReportFrame.dataset.businessObject);
+      preloadAllReportPages();
     </script>
   </body>
 </html>

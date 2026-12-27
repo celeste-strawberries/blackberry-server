@@ -87,8 +87,9 @@ with Power BI report access
 may still reach other report content outside this app. Viewers also sign in to
 Power BI, and the embed report must be shared with them there.
 
-Within a tab, the current BO's report pages preload in the background while
-its selected page appears immediately. Switching BOs preloads that BO's pages.
+Within a tab, all report pages the user is authorized to see preload at startup
+while the selected page appears immediately.
 The sidebar lists BOs as modules and shows only the active BO's page list;
 navigation keeps loaded iframes alive without reloading Django. Preloaded pages
-use browser memory and network bandwidth until the tab is closed.
+use browser memory and network bandwidth until the tab is closed, so loading all
+BOs at once increases startup data usage.

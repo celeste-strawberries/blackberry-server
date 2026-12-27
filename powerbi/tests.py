@@ -42,6 +42,8 @@ class PowerBIDashboardTests(TestCase):
         self.assertContains(response, "/powerbi/bo/3/page/d66c36003fd4631f8d08/")
         self.assertContains(response, 'data-report-page="c9e43515c0a1256dcf75"')
         self.assertContains(response, 'data-embed-url="https://app.powerbi.com/reportEmbed?')
+        self.assertContains(response, "function preloadAllReportPages()")
+        self.assertContains(response, "preloadAllReportPages();")
         self.assertEqual(response.content.count(b"<iframe"), 1)
         self.assertNotContains(response, "BO2 - Dangerous regions")
         self.assertNotContains(response, 'data-report-page="bo2_model"')
