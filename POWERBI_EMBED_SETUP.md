@@ -15,10 +15,12 @@ Django renders a user-specific sidebar with only the assigned BOs. It shows
 page links for the selected BO; choosing another BO switches to its pages
 without expanding every section or scrolling through all report pages. The
 iframe loads the separate report with no custom Power BI sidebar, so the app
-does not crop or mask report content. Page selections navigate by the preserved
-report page names using one reused iframe rather than a separate authenticated
-iframe per page. The 1480×720 viewer scales proportionally to fit the window,
-keeping the sidebar and report together without cropping or page scrolling.
+does not crop or mask report content. Authorized report pages preload into
+cached iframes, and page selections reuse those frames by preserved report page
+name. A branded loading overlay covers the report until the iframe load events
+finish. The 1480×720 viewer scales proportionally to fit the window, keeping the
+sidebar and report together without cropping or page scrolling. Preloading
+increases initial wait time, network use, and browser memory.
 Browser-level zoom remains available. This is UI-level filtering only: it is not
 report-level security or RLS, and users with report access may still reach other
 report content outside this app. Viewers also sign in to Power BI, and the embed

@@ -88,6 +88,8 @@ may still reach other report content outside this app. Viewers also sign in to
 Power BI, and the embed report must be shared with them there.
 
 The sidebar lists BOs as modules and shows only the active BO's page list.
-Navigation reuses one Power BI iframe and changes its report page URL instead of
-preloading a separate authenticated iframe for every page. This avoids
-simultaneous Power BI sign-in flows and reduces startup network and memory use.
+Authorized report pages preload into cached iframes at startup. A branded
+loading overlay covers the report until all iframe load events finish; afterward,
+page navigation reuses the loaded frames without reloading Django or Power BI.
+This makes later page switches faster but increases initial loading time, memory,
+and network use.

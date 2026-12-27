@@ -70,6 +70,46 @@
         display: none;
       }
 
+      .report-loading {
+        align-items: center;
+        background: #fff;
+        color: #2b1b3d;
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+        inset: 0;
+        justify-content: center;
+        position: absolute;
+        z-index: 10;
+      }
+
+      .report-loading[hidden] {
+        display: none;
+      }
+
+      .report-loading-spinner {
+        animation: report-loading-spin 0.8s linear infinite;
+        border: 4px solid #e7e1ed;
+        border-radius: 50%;
+        border-top-color: #ff795f;
+        box-sizing: border-box;
+        height: 44px;
+        width: 44px;
+      }
+
+      @keyframes report-loading-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .report-loading-spinner {
+          animation: none;
+          border-top-color: #14b87a;
+        }
+      }
+
       #django-report-navigation {
         background: #2b1b3d;
         border-right: 0.25em solid #14b87a;
@@ -212,11 +252,20 @@
             class="powerbi-report-frame"
             data-report-page="{{ current_page }}"
             data-business-object="{{ business_object }}"
-            src="{{ embed_url }}"
             title="BO{{ business_object }} {{ page_title }} Power BI report"
             loading="eager"
             allowfullscreen
           ></iframe>
+          <div
+            id="report-loading"
+            class="report-loading"
+            role="status"
+            aria-live="polite"
+          >
+            <span class="report-loading-spinner" aria-hidden="true"></span>
+            <strong>Preparing your report pages</strong>
+            <span id="report-loading-status">Loading report pages…</span>
+          </div>
         </div>
         <aside id="django-report-navigation" aria-label="Allowed business object pages">
           <div class="nav-brand">
@@ -276,6 +325,10 @@
       const djangoNavigation = document.getElementById("django-report-navigation");
       const currentPagesHeading = document.getElementById("current-pages-heading");
       const initialReportFrame = document.getElementById("powerbi-report-frame");
+      const reportLoading = document.getElementById("report-loading");
+      const reportLoadingStatus = document.getElementById("report-loading-status");
+      const reportFrames = new Map();
+      const loadedReportPages = new Set();
       const pageLinks = [...djangoNavigation.querySelectorAll(".page-link")];
       const moduleLinks = [...djangoNavigation.querySelectorAll(".module-link")];
       const businessObjectSections = [
@@ -286,6 +339,61 @@
       const reportSidebarWidth = 200;
       const reportContentWidth = 1280;
 
+      function updateReportLoadingStatus() {
+        const loadedCount = loadedReportPages.size;
+        reportLoadingStatus.textContent =
+          `Loaded ${loadedCount} of ${pageLinks.length} report pages`;
+        if (loadedCount >= pageLinks.length) {
+          reportLoading.hidden = true;
+        }
+      }
+
+      function getOrCreateReportFrame(pageLink) {
+        const pageName = pageLink.dataset.reportPage;
+        let frame = reportFrames.get(pageName);
+        if (frame) {
+          return frame;
+        }
+
+        const isInitialFrame = pageName === initialReportFrame.dataset.reportPage;
+        frame = isInitialFrame ? initialReportFrame : document.createElement("iframe");
+        frame.className = "powerbi-report-frame";
+        frame.dataset.reportPage = pageName;
+        frame.dataset.businessObject = pageLink.dataset.businessObject;
+        frame.title =
+          `BO${pageLink.dataset.businessObject} ${pageLink.textContent.trim()} Power BI report`;
+        frame.allowFullscreen = true;
+        frame.loading = "eager";
+        frame.hidden = !isInitialFrame;
+        frame.addEventListener(
+          "load",
+          () => {
+            loadedReportPages.add(pageName);
+            updateReportLoadingStatus();
+          },
+          { once: true }
+        );
+        if (!isInitialFrame) {
+          reportViewport.appendChild(frame);
+        }
+        reportFrames.set(pageName, frame);
+        frame.src = pageLink.dataset.embedUrl;
+        return frame;
+      }
+
+      function preloadAllReportPages() {
+        if (!pageLinks.length) {
+          reportLoading.hidden = true;
+          return;
+        }
+
+        reportLoading.hidden = false;
+        updateReportLoadingStatus();
+        for (const pageLink of pageLinks) {
+          getOrCreateReportFrame(pageLink);
+        }
+      }
+
       function activateReportPage(pageName, updateHistory = true) {
         const pageLink = pageLinks.find(
           (link) => link.dataset.reportPage === pageName
@@ -295,13 +403,10 @@
         }
 
         const businessObject = pageLink.dataset.businessObject;
-        if (initialReportFrame.src !== pageLink.dataset.embedUrl) {
-          initialReportFrame.src = pageLink.dataset.embedUrl;
+        getOrCreateReportFrame(pageLink);
+        for (const [cachedPage, cachedFrame] of reportFrames) {
+          cachedFrame.hidden = cachedPage !== pageName;
         }
-        initialReportFrame.dataset.reportPage = pageName;
-        initialReportFrame.dataset.businessObject = businessObject;
-        initialReportFrame.title =
-          `BO${businessObject} ${pageLink.textContent.trim()} Power BI report`;
         for (const link of pageLinks) {
           if (link === pageLink) {
             link.setAttribute("aria-current", "page");
@@ -392,8 +497,10 @@
         reportViewport.style.width = `${reportContentWidth}px`;
         reportViewport.style.height = `${reportPageHeight}px`;
         reportViewport.style.transform = `scale(${scale})`;
-        initialReportFrame.style.left = "0px";
-        initialReportFrame.style.transform = "none";
+        for (const frame of reportFrames.values()) {
+          frame.style.left = "0px";
+          frame.style.transform = "none";
+        }
         djangoNavigation.style.left = `${offsetX}px`;
         djangoNavigation.style.top = `${offsetY}px`;
         djangoNavigation.style.width = `${reportSidebarWidth}px`;
@@ -408,6 +515,7 @@
         window.addEventListener("resize", alignNavigationOverlay);
       }
       alignNavigationOverlay();
+      preloadAllReportPages();
     </script>
   </body>
 </html>
