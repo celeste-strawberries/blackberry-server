@@ -6,3 +6,5 @@ db.sqlite3
 staticfiles/
 models/artifacts/*.pkl
 .blackberry-cache/
+.neon
+node_modules/
