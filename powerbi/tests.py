@@ -40,14 +40,24 @@ class PowerBIDashboardTests(TestCase):
         self.assertContains(response, "Model insights")
         self.assertContains(response, "BO3 - Anticipate risk")
         self.assertContains(response, "/powerbi/bo/3/page/d66c36003fd4631f8d08/")
+        self.assertContains(response, 'data-report-page="bo1_overview"')
         self.assertContains(response, 'data-report-page="c9e43515c0a1256dcf75"')
         self.assertContains(response, 'data-embed-url="https://app.powerbi.com/reportEmbed?')
+        self.assertContains(response, 'id="preload-controls"')
+        self.assertContains(response, "Sign in to Power BI in the report.")
         self.assertContains(response, 'id="report-loading"')
         self.assertContains(response, "function preloadAllReportPages()")
-        self.assertContains(response, "preloadAllReportPages();")
+        self.assertContains(response, "await new Promise((resolve) =>")
+        self.assertContains(
+            response,
+            'preloadButton.addEventListener("click", startReportPreload);',
+        )
         self.assertContains(response, "loadedReportPages.add(pageName);")
         self.assertContains(response, "frame.src = pageLink.dataset.embedUrl;")
-        self.assertContains(response, "cachedFrame.hidden = cachedPage !== pageName;")
+        self.assertContains(
+            response,
+            'cachedFrame.dataset.inactive = String(cachedPage !== pageName);',
+        )
         self.assertEqual(response.content.count(b"<iframe"), 1)
         self.assertNotContains(response, "BO2 - Dangerous regions")
         self.assertNotContains(response, 'data-report-page="bo2_model"')
@@ -64,7 +74,7 @@ class PowerBIDashboardTests(TestCase):
     def test_signed_in_user_can_open_a_business_object(self):
         response = self.client.get(reverse("powerbi:bo-dashboard", args=[1]))
 
-        self.assertContains(response, "pageName=bo1_model")
+        self.assertContains(response, "pageName=bo1_overview")
         self.assertContains(response, "BO1 - When &amp; who")
         self.assertContains(response, "BO3 - Anticipate risk")
         self.assertNotContains(response, "BO2 - Dangerous regions")

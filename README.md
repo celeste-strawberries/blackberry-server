@@ -88,8 +88,8 @@ may still reach other report content outside this app. Viewers also sign in to
 Power BI, and the embed report must be shared with them there.
 
 The sidebar lists BOs as modules and shows only the active BO's page list.
-Authorized report pages preload into cached iframes at startup. A branded
-loading overlay covers the report until all iframe load events finish; afterward,
-page navigation reuses the loaded frames without reloading Django or Power BI.
-This makes later page switches faster but increases initial loading time, memory,
-and network use.
+The selected BO opens on its first report page. Sign in to Power BI in that page,
+then select the sidebar button to preload the authorized pages one at a time.
+A branded loading overlay covers the report while the frames load; afterward,
+page navigation reuses them without reloading Django or Power BI. Preloading
+increases initial loading time, memory, and network use.

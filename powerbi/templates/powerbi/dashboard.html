@@ -70,6 +70,10 @@
         display: none;
       }
 
+      .powerbi-report-frame[data-inactive="true"] {
+        visibility: hidden;
+      }
+
       .report-loading {
         align-items: center;
         background: #fff;
@@ -241,6 +245,36 @@
         font-weight: 700;
       }
 
+      .page-link[aria-disabled="true"],
+      .module-link[aria-disabled="true"] {
+        opacity: 0.55;
+        pointer-events: none;
+      }
+
+      .preload-controls {
+        background: #3d2b55;
+        border-radius: 0.5em;
+        margin: 0 1em 0.75em;
+        padding: 0.7em;
+      }
+
+      .preload-controls[hidden] {
+        display: none;
+      }
+
+      .preload-controls p {
+        color: #ddd4e5;
+        font-size: 0.75em;
+        line-height: 1.35;
+        margin: 0 0 0.6em;
+      }
+
+      .preload-controls button {
+        box-sizing: border-box;
+        font-size: 0.75em;
+        width: 100%;
+      }
+
     </style>
   </head>
   <body>
@@ -261,6 +295,7 @@
             class="report-loading"
             role="status"
             aria-live="polite"
+            hidden
           >
             <span class="report-loading-spinner" aria-hidden="true"></span>
             <strong>Preparing your report pages</strong>
@@ -286,6 +321,14 @@
               </li>
             {% endfor %}
           </ul>
+          <div id="preload-controls" class="preload-controls">
+            <p id="preload-instructions">
+              Sign in to Power BI in the report. After it is visible, preload your pages.
+            </p>
+            <button id="start-report-preload" type="button">
+              I'm signed in - load pages
+            </button>
+          </div>
           <p id="current-pages-heading" class="nav-heading">BO{{ business_object }} PAGES</p>
           {% for section in navigation %}
             <section
@@ -327,6 +370,9 @@
       const initialReportFrame = document.getElementById("powerbi-report-frame");
       const reportLoading = document.getElementById("report-loading");
       const reportLoadingStatus = document.getElementById("report-loading-status");
+      const preloadControls = document.getElementById("preload-controls");
+      const preloadInstructions = document.getElementById("preload-instructions");
+      const preloadButton = document.getElementById("start-report-preload");
       const reportFrames = new Map();
       const loadedReportPages = new Set();
       const pageLinks = [...djangoNavigation.querySelectorAll(".page-link")];
@@ -338,17 +384,21 @@
       const reportPageHeight = 720;
       const reportSidebarWidth = 200;
       const reportContentWidth = 1280;
+      let reportPreloadStarted = false;
 
       function updateReportLoadingStatus() {
         const loadedCount = loadedReportPages.size;
-        reportLoadingStatus.textContent =
-          `Loaded ${loadedCount} of ${pageLinks.length} report pages`;
-        if (loadedCount >= pageLinks.length) {
+        reportLoadingStatus.textContent = `Loaded ${loadedCount} of ${pageLinks.length} report frames`;
+        if (reportPreloadStarted && loadedCount >= pageLinks.length) {
           reportLoading.hidden = true;
+          preloadControls.hidden = true;
+          for (const link of [...pageLinks, ...moduleLinks]) {
+            link.removeAttribute("aria-disabled");
+          }
         }
       }
 
-      function getOrCreateReportFrame(pageLink) {
+      function getOrCreateReportFrame(pageLink, onLoad) {
         const pageName = pageLink.dataset.reportPage;
         let frame = reportFrames.get(pageName);
         if (frame) {
@@ -364,12 +414,17 @@
           `BO${pageLink.dataset.businessObject} ${pageLink.textContent.trim()} Power BI report`;
         frame.allowFullscreen = true;
         frame.loading = "eager";
-        frame.hidden = !isInitialFrame;
+        frame.dataset.inactive = String(!isInitialFrame);
         frame.addEventListener(
           "load",
           () => {
-            loadedReportPages.add(pageName);
-            updateReportLoadingStatus();
+            if (reportPreloadStarted) {
+              loadedReportPages.add(pageName);
+              updateReportLoadingStatus();
+            }
+            if (onLoad) {
+              onLoad();
+            }
           },
           { once: true }
         );
@@ -381,20 +436,49 @@
         return frame;
       }
 
-      function preloadAllReportPages() {
+      async function preloadAllReportPages() {
         if (!pageLinks.length) {
           reportLoading.hidden = true;
           return;
         }
 
-        reportLoading.hidden = false;
+        const initialPageName = initialReportFrame.dataset.reportPage;
+        loadedReportPages.add(initialPageName);
         updateReportLoadingStatus();
         for (const pageLink of pageLinks) {
-          getOrCreateReportFrame(pageLink);
+          if (pageLink.dataset.reportPage === initialPageName) {
+            continue;
+          }
+          await new Promise((resolve) => {
+            getOrCreateReportFrame(pageLink, resolve);
+          });
         }
+        updateReportLoadingStatus();
+      }
+
+      function startReportPreload() {
+        if (reportPreloadStarted || !pageLinks.length) {
+          return;
+        }
+        reportPreloadStarted = true;
+        preloadButton.disabled = true;
+        preloadInstructions.textContent = "Loading your report pages one at a time.";
+        reportLoadingStatus.textContent = `Loaded 1 of ${pageLinks.length} report frames`;
+        reportLoading.hidden = false;
+        preloadControls.hidden = false;
+        void preloadAllReportPages().catch((error) => {
+          console.error("Failed to preload Power BI report frames.", error);
+          reportLoadingStatus.textContent =
+            "A report frame failed to initialize. Refresh the page to retry.";
+          preloadInstructions.textContent =
+            "The pages could not all be loaded. Refresh and sign in again to retry.";
+        });
       }
 
       function activateReportPage(pageName, updateHistory = true) {
+        if (!reportPreloadStarted || loadedReportPages.size < pageLinks.length) {
+          return;
+        }
         const pageLink = pageLinks.find(
           (link) => link.dataset.reportPage === pageName
         );
@@ -405,7 +489,7 @@
         const businessObject = pageLink.dataset.businessObject;
         getOrCreateReportFrame(pageLink);
         for (const [cachedPage, cachedFrame] of reportFrames) {
-          cachedFrame.hidden = cachedPage !== pageName;
+          cachedFrame.dataset.inactive = String(cachedPage !== pageName);
         }
         for (const link of pageLinks) {
           if (link === pageLink) {
@@ -514,8 +598,17 @@
       } else {
         window.addEventListener("resize", alignNavigationOverlay);
       }
+      for (const link of [...pageLinks, ...moduleLinks]) {
+        link.setAttribute("aria-disabled", "true");
+      }
+      const initialPageLink = pageLinks.find(
+        (link) => link.dataset.reportPage === initialReportFrame.dataset.reportPage
+      );
+      if (initialPageLink) {
+        getOrCreateReportFrame(initialPageLink);
+      }
+      preloadButton.addEventListener("click", startReportPreload);
       alignNavigationOverlay();
-      preloadAllReportPages();
     </script>
   </body>
 </html>

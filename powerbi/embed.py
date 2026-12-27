@@ -3,7 +3,6 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from django.conf import settings
 
 
-POWERBI_PAGE_NAMES = {number: f"bo{number}_model" for number in range(1, 6)}
 POWERBI_BUSINESS_OBJECT_TITLES = {
     1: "BO1 - When & who",
     2: "BO2 - Dangerous regions",
@@ -50,6 +49,10 @@ POWERBI_PAGES = {
         ("bo5_when", "When & which"),
         ("bo5_model", "Model insights"),
     ),
+}
+POWERBI_PAGE_NAMES = {
+    business_object: pages[0][0]
+    for business_object, pages in POWERBI_PAGES.items()
 }
 POWERBI_PAGE_BUSINESS_OBJECTS = {
     page_name: business_object
