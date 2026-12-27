@@ -8,6 +8,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from api.bo1 import _connection_string, _query_rows
+from api.mlops import build_mlops_snapshot
 
 
 class AzureConnectionStringTests(SimpleTestCase):
@@ -102,6 +103,27 @@ class RefreshModelSummariesCommandTests(SimpleTestCase):
         call_command("refresh_model_summaries", "--bos", "1", stdout=StringIO())
 
         self.assertEqual(refresh_summary.call_args.kwargs["sql_source"], "azure")
+
+
+class ModelArtifactCompatibilityTests(SimpleTestCase):
+    def test_all_saved_artifacts_match_the_runtime(self):
+        artifacts = (
+            (1, None),
+            (2, None),
+            (3, None),
+            (3, "BO3_SARIMA_MODEL_PATH"),
+            (4, None),
+            (5, None),
+        )
+        for business_object, artifact_setting in artifacts:
+            with self.subTest(business_object=business_object, artifact_setting=artifact_setting):
+                snapshot = build_mlops_snapshot(
+                    business_object, {}, 0.0, artifact_setting=artifact_setting
+                )
+                self.assertEqual(
+                    snapshot["packaging"]["runtime_compatibility"],
+                    "Match",
+                )
 
 
 class ApiEndpointTests(TestCase):

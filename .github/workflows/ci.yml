@@ -1,0 +1,41 @@
+name: Django CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    env:
+      DJANGO_DEBUG: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.12.16
+
+      - name: Install ODBC build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes unixodbc-dev
+
+      - name: Install locked dependencies
+        run: uv sync --locked --group notebook
+
+      - name: Run Django tests
+        run: uv run --locked python manage.py test
+
+      - name: Build deployment image
+        run: docker build --tag blackberry-server:ci .

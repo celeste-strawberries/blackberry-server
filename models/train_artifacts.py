@@ -8,7 +8,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
-from importlib.metadata import version as package_version
+from importlib.metadata import PackageNotFoundError, version as package_version
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -292,6 +292,13 @@ def _metadata(model_name: str, years: list[int]) -> dict[str, Any]:
         "pandas_version": pd.__version__,
         "scikit_learn_version": package_version("scikit-learn"),
     }
+
+
+def _xgboost_version() -> str:
+    try:
+        return package_version("xgboost")
+    except PackageNotFoundError:
+        return package_version("xgboost-cpu")
 
 
 def _save_artifact(filename: str, artifact: dict[str, Any]) -> Path:
@@ -948,7 +955,7 @@ def train_bo5() -> Path:
     artifact = {
         "metadata": {
             **_metadata("BO5 notebook tuned XGBoost attendance classifier", [2020, 2021, 2022, 2023, 2024]),
-            "xgboost_version": package_version("xgboost"),
+            "xgboost_version": _xgboost_version(),
             "target": "not_attended (1 = officer did not attend; 0 = attended)",
             "training_years": [2020, 2021, 2022, 2023],
             "feature_names": selected,

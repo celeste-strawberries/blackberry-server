@@ -83,6 +83,11 @@ def _runtime_version(package: str) -> str:
     try:
         return version(package)
     except PackageNotFoundError:
+        if package == "xgboost":
+            try:
+                return version("xgboost-cpu")
+            except PackageNotFoundError:
+                return "not installed"
         return "not installed"
 
 
