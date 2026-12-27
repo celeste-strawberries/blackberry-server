@@ -1,12 +1,14 @@
 import logging
 from collections.abc import Callable
 from datetime import date
+from functools import wraps
 from ipaddress import ip_address
 from time import perf_counter
 from typing import Any
 
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_protect
@@ -28,6 +30,8 @@ from api.model_summaries import (
 
 
 logger = logging.getLogger(__name__)
+
+MLOPS_OPERATORS_GROUP = "MLOps Operators"
 
 MODEL_PAGE_CONFIGS = {
     1: {
@@ -68,19 +72,29 @@ MODEL_PAGE_CONFIGS = {
 }
 
 
-def _is_local_test_request(request: HttpRequest) -> bool:
-    if not settings.DEBUG:
-        return False
-    try:
-        return ip_address(request.META.get("REMOTE_ADDR", "")).is_loopback
-    except ValueError:
-        return False
+def _model_ops_required(view_func: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    @wraps(view_func)
+    def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if settings.DEBUG:
+            try:
+                is_local = ip_address(request.META.get("REMOTE_ADDR", "")).is_loopback
+            except ValueError:
+                is_local = False
+            if not is_local:
+                raise Http404
+        else:
+            if not request.user.is_authenticated:
+                return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
+            if not request.user.groups.filter(name=MLOPS_OPERATORS_GROUP).exists():
+                raise PermissionDenied
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
 
 
+@_model_ops_required
 @require_GET
 def model_test_request(request: HttpRequest, business_object: int) -> JsonResponse:
-    if not _is_local_test_request(request):
-        raise Http404
     if business_object in {1, 2, 4}:
         try:
             page = _query_integer(request, "page", 1, 1, 1_000_000)
@@ -116,11 +130,9 @@ def model_test_request(request: HttpRequest, business_object: int) -> JsonRespon
     )
 
 
+@_model_ops_required
 @require_GET
 def model_sarima_page(request: HttpRequest) -> HttpResponse:
-    if not _is_local_test_request(request):
-        raise Http404
-
     initial_result = {
         "data_status": "Model artifact available; forecast not yet run",
         "data_source": "Saved monthly history in the BO3 SARIMA artifact",
@@ -177,10 +189,9 @@ def model_sarima_page(request: HttpRequest) -> HttpResponse:
     )
 
 
+@_model_ops_required
 @require_GET
 def model_sarima_request(request: HttpRequest) -> JsonResponse:
-    if not _is_local_test_request(request):
-        raise Http404
     return _run_model_request(
         request,
         3,
@@ -198,10 +209,9 @@ def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok", "service": "blackberry-server"})
 
 
+@_model_ops_required
 @require_GET
 def model_test_dashboard(request: HttpRequest) -> HttpResponse:
-    if not _is_local_test_request(request):
-        raise Http404
     model_cards = []
     model_artifacts = []
     for business_object, configuration in MODEL_PAGE_CONFIGS.items():
@@ -512,10 +522,9 @@ def model_insights_metadata(request: HttpRequest) -> JsonResponse:
 
 
 @csrf_protect
+@_model_ops_required
 @require_POST
 def model_cache_refresh(request: HttpRequest, business_object: int) -> JsonResponse:
-    if not _is_local_test_request(request):
-        raise Http404
     if business_object not in MODEL_PAGE_CONFIGS:
         raise Http404
     try:
@@ -539,10 +548,9 @@ def model_cache_refresh(request: HttpRequest, business_object: int) -> JsonRespo
     )
 
 
+@_model_ops_required
 @require_GET
 def model_test_page(request: HttpRequest, business_object: int) -> HttpResponse:
-    if not _is_local_test_request(request):
-        raise Http404
     configuration = MODEL_PAGE_CONFIGS.get(business_object)
     if configuration is None:
         raise Http404

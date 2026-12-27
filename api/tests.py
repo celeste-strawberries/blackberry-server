@@ -2,8 +2,10 @@ from io import StringIO
 from unittest.mock import patch
 
 import pyodbc
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.management import call_command
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from api.bo1 import _connection_string, _query_rows
 
@@ -102,7 +104,7 @@ class RefreshModelSummariesCommandTests(SimpleTestCase):
         self.assertEqual(refresh_summary.call_args.kwargs["sql_source"], "azure")
 
 
-class ApiEndpointTests(SimpleTestCase):
+class ApiEndpointTests(TestCase):
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     def test_health_endpoint_is_live(self):
         response = self.client.get("/healthz")
@@ -248,8 +250,65 @@ class ApiEndpointTests(SimpleTestCase):
         )
 
     @override_settings(DEBUG=False)
-    def test_sarima_details_page_is_disabled_outside_debug_mode(self):
-        self.assertEqual(self.client.get("/test/3/sarima/").status_code, 404)
+    def test_sarima_details_page_requires_login_outside_debug_mode(self):
+        response = self.client.get("/test/3/sarima/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith("/powerbi/login/"))
+
+    @override_settings(DEBUG=False, API_USERNAME="model-user", API_PASSWORD="model-password")
+    @patch(
+        "api.views.score_bo3_holdout",
+        return_value={"algorithm": "Extra Trees", "results": []},
+    )
+    @patch(
+        "api.views.build_mlops_snapshot",
+        return_value={
+            "training": {"model": "Test model"},
+            "packaging": {
+                "runtime_compatibility": "Match",
+                "status": "Artifact present",
+                "file": "test.pkl",
+            },
+            "monitoring": {"status": "Basic", "server_processing_ms": 0},
+        },
+    )
+    def test_production_model_operations_require_the_mlops_operators_group(
+        self, _build_snapshot, _score_holdout
+    ):
+        routes = (
+            ("GET", "/test/"),
+            ("GET", "/test/1/"),
+            ("GET", "/test/3/sarima/"),
+            ("GET", "/test/run/3/"),
+            ("GET", "/test/run/3/sarima/"),
+            ("POST", "/test/cache/refresh/2/"),
+        )
+        for method, path in routes:
+            with self.subTest(method=method, path=path):
+                response = getattr(self.client, method.lower())(path)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response["Location"].startswith("/powerbi/login/"))
+
+        user_model = get_user_model()
+        regular_user = user_model.objects.create_user(username="viewer")
+        self.client.force_login(regular_user)
+        for method, path in routes:
+            with self.subTest(method=method, path=path, user="non-operator"):
+                response = getattr(self.client, method.lower())(path)
+                self.assertEqual(response.status_code, 403)
+
+        operator = user_model.objects.create_user(username="operator")
+        operators_group = Group.objects.create(name="MLOps Operators")
+        operator.groups.add(operators_group)
+        self.client.force_login(operator)
+
+        overview = self.client.get("/test/")
+        run_result = self.client.get("/test/run/3/")
+
+        self.assertEqual(overview.status_code, 200)
+        self.assertEqual(run_result.status_code, 200)
+        self.assertEqual(run_result.json()["algorithm"], "Extra Trees")
 
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     @patch("api.views.build_mlops_snapshot")
@@ -484,11 +543,11 @@ class ApiEndpointTests(SimpleTestCase):
         self.assertIn("DW aggregation failed", response.json()["detail"])
 
     @override_settings(DEBUG=False, API_USERNAME="model-user", API_PASSWORD="model-password")
-    def test_local_test_runner_is_disabled_outside_debug_mode(self):
+    def test_local_test_runner_requires_login_outside_debug_mode(self):
         response = self.client.get("/test/run/3/")
 
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 302)
 
     @override_settings(DEBUG=False)
-    def test_test_overview_is_disabled_outside_debug_mode(self):
-        self.assertEqual(self.client.get("/test/").status_code, 404)
+    def test_test_overview_requires_login_outside_debug_mode(self):
+        self.assertEqual(self.client.get("/test/").status_code, 302)
