@@ -49,19 +49,28 @@ def business_object_dashboard(
     if page_name not in page_titles:
         raise Http404
 
+    visible_business_objects = _visible_business_objects(request.user)
     try:
         embed_url = get_embed_url(page_name)
+        navigation = [
+            {
+                "business_object": item,
+                "title": POWERBI_BUSINESS_OBJECT_TITLES[item],
+                "default_page": POWERBI_PAGE_NAMES[item],
+                "pages": [
+                    {
+                        "page_name": page,
+                        "title": title,
+                        "embed_url": get_embed_url(page),
+                    }
+                    for page, title in POWERBI_PAGES[item]
+                ],
+            }
+            for item in visible_business_objects
+        ]
     except PowerBIConfigurationError as error:
         logger.warning("Power BI embedding is not configured: %s", error)
         return render(request, "powerbi/unavailable.html", status=503)
-    navigation = [
-        {
-            "business_object": item,
-            "title": POWERBI_BUSINESS_OBJECT_TITLES[item],
-            "pages": POWERBI_PAGES[item],
-        }
-        for item in _visible_business_objects(request.user)
-    ]
     return render(
         request,
         "powerbi/dashboard.html",

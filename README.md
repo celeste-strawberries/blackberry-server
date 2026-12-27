@@ -86,3 +86,8 @@ available. This is UI-only filtering, not report-level security or RLS; users
 with Power BI report access
 may still reach other report content outside this app. Viewers also sign in to
 Power BI, and the embed report must be shared with them there.
+
+Within a tab, report pages load into separate iframes only when first opened;
+sidebar navigation keeps those frames alive and switches between them without
+reloading Django. The first visit to each page still loads it from Power BI,
+and each visited page uses browser memory until the tab is closed.
