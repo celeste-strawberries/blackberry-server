@@ -6,6 +6,7 @@ from api.views import (
     bo3_forecast_performance,
     bo4_clusters,
     bo5_attendance_performance,
+    cached_model_summary,
 )
 
 
@@ -15,4 +16,14 @@ urlpatterns = [
     path("bo3/forecast-performance/", bo3_forecast_performance, name="bo3-forecast-performance"),
     path("bo4/clusters/", bo4_clusters, name="bo4-clusters"),
     path("bo5/attendance-performance/", bo5_attendance_performance, name="bo5-attendance-performance"),
+    path("bo1/scenarios/summary/", cached_model_summary, {"business_object": 1}, name="bo1-scenario-summary"),
+    path("bo2/hotspots/summary/", cached_model_summary, {"business_object": 2}, name="bo2-hotspot-summary"),
+    path("bo3/forecast-performance/summary/", cached_model_summary, {"business_object": 3}, name="bo3-forecast-summary"),
+    path("bo4/clusters/summary/", cached_model_summary, {"business_object": 4}, name="bo4-cluster-summary"),
+    path(
+        "bo5/attendance-performance/summary/",
+        cached_model_summary,
+        {"business_object": 5},
+        name="bo5-attendance-summary",
+    ),
 ]

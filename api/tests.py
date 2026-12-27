@@ -164,6 +164,44 @@ class ApiEndpointTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         score_page.assert_called_once_with(3, 40)
 
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.get_model_summary", return_value=None)
+    def test_summary_endpoint_requires_a_populated_cache(self, _get_summary):
+        response = self.client.get("/api/v1/bo2/hotspots/summary/")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Refresh it from the model test page", response.json()["detail"])
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch(
+        "api.views.get_model_summary",
+        return_value={"business_object": 1, "results": [{"scenario_name": "A", "collision_count": 4}]},
+    )
+    def test_summary_endpoint_returns_cached_chart_data(self, _get_summary):
+        response = self.client.get("/api/v1/bo1/scenarios/summary/?from_year=2020&to_year=2024")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["results"][0]["collision_count"], 4)
+        self.assertEqual(response["Cache-Control"], "no-store")
+
+    @override_settings(DEBUG=True)
+    @patch("api.views.refresh_model_summary", return_value={"algorithm": "DBSCAN", "results": []})
+    @patch(
+        "api.views.build_mlops_snapshot",
+        return_value={"monitoring": {"status": "Basic", "server_processing_ms": 0}},
+    )
+    def test_local_post_refreshes_bo_summary_and_includes_lifecycle(
+        self, build_snapshot, refresh_summary
+    ):
+        response = self.client.post(
+            "/test/cache/refresh/2/?from_year=2020&to_year=2024"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["mlops"]["monitoring"]["status"], "Basic")
+        refresh_summary.assert_called_once_with(2, 2020, 2024)
+        build_snapshot.assert_called_once_with(2, {"algorithm": "DBSCAN", "results": []}, 0.0)
+
     @override_settings(DEBUG=False, API_USERNAME="model-user", API_PASSWORD="model-password")
     def test_test_page_api_request_gets_json_auth_error_without_browser_challenge(self):
         response = self.client.get(

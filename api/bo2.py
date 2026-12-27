@@ -57,7 +57,9 @@ def _load_index(model_path: str) -> tuple[dict[str, Any], NearestNeighbors, np.n
     return artifact, index, core_labels
 
 
-def score_bo2_page(page: int, page_size: int, from_year: int, to_year: int) -> dict[str, Any]:
+def score_bo2_page(
+    page: int, page_size: int, from_year: int, to_year: int, summary_only: bool = False
+) -> dict[str, Any]:
     artifact, index, core_labels = _load_index(str(settings.BO2_MODEL_PATH))
     rows = read_warehouse(SQL, (from_year, to_year, (page - 1) * page_size, page_size + 1))
     has_more = len(rows) > page_size
@@ -76,6 +78,22 @@ def score_bo2_page(page: int, page_size: int, from_year: int, to_year: int) -> d
     cluster_counts = rows.loc[rows["cluster_id"] >= 0, "cluster_id"].value_counts().sort_index()
     noise_rows = int((rows["cluster_id"] == -1).sum())
     metadata = artifact["metadata"]
+    results = (
+        rows.groupby(["collision_year", "cluster_id"], as_index=False, dropna=False)
+        .size()
+        .rename(columns={"size": "collision_count"})
+        .to_dict(orient="records")
+        if summary_only
+        else rows[
+            [
+                "collision_index",
+                "collision_year",
+                "severity_code",
+                "cluster_id",
+                "nearest_core_distance_km",
+            ]
+        ].to_dict(orient="records")
+    )
     return {
         "algorithm": "DBSCAN (nearest-core assignment)",
         "from_year": from_year,
@@ -95,13 +113,5 @@ def score_bo2_page(page: int, page_size: int, from_year: int, to_year: int) -> d
             "training_noise_fraction": metadata["noise_fraction"],
             "assignment_rule": "Nearest fitted DBSCAN core point within eps; otherwise noise.",
         },
-        "results": rows[
-            [
-                "collision_index",
-                "collision_year",
-                "severity_code",
-                "cluster_id",
-                "nearest_core_distance_km",
-            ]
-        ].to_dict(orient="records"),
+        "results": results,
     }

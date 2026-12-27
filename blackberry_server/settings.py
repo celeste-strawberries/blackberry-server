@@ -32,6 +32,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.gzip.GZipMiddleware",
     "django.middleware.common.CommonMiddleware",
 ]
 
@@ -88,3 +89,24 @@ BO5_MODEL_PATH = _model_path_setting("BLACKBERRY_BO5_MODEL_PATH", "bo5_tuned_xgb
 MAX_PAGE_SIZE = int(os.environ.get("BLACKBERRY_MAX_PAGE_SIZE", "25000"))
 API_USERNAME = os.environ.get("BLACKBERRY_API_USERNAME", "")
 API_PASSWORD = os.environ.get("BLACKBERRY_API_PASSWORD", "")
+_cache_backend = os.environ.get(
+    "BLACKBERRY_CACHE_BACKEND", "django.core.cache.backends.filebased.FileBasedCache"
+)
+_cache_location = os.environ.get("BLACKBERRY_CACHE_LOCATION", str(BASE_DIR / ".blackberry-cache"))
+if _cache_backend == "django.core.cache.backends.filebased.FileBasedCache":
+    _cache_path = Path(_cache_location)
+    if not _cache_path.is_absolute():
+        _cache_path = BASE_DIR / _cache_path
+    _cache_location = str(_cache_path)
+CACHES = {
+    "default": {
+        "BACKEND": _cache_backend,
+        "LOCATION": _cache_location,
+        "TIMEOUT": None,
+        "OPTIONS": (
+            {"MAX_ENTRIES": 20}
+            if _cache_backend == "django.core.cache.backends.filebased.FileBasedCache"
+            else {}
+        ),
+    }
+}

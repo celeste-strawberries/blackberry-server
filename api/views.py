@@ -9,7 +9,8 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
-from django.views.decorators.http import require_GET
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_GET, require_POST
 import pyodbc
 
 from api.authentication import is_authorized
@@ -19,6 +20,7 @@ from api.bo3 import score_bo3_holdout
 from api.bo4 import score_bo4_page
 from api.bo5 import score_bo5_holdout_page
 from api.mlops import build_mlops_snapshot
+from api.model_summaries import get_model_summary, refresh_model_summary
 
 
 logger = logging.getLogger(__name__)
@@ -310,6 +312,65 @@ def bo5_attendance_performance(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"detail": str(error)}, status=400)
     return _run_model_request(
         request, 5, lambda: score_bo5_holdout_page(page, page_size), authorized=True
+    )
+
+
+@require_GET
+def cached_model_summary(request: HttpRequest, business_object: int) -> JsonResponse:
+    auth_error = _authorization_error(request, business_object)
+    if auth_error is not None:
+        return auth_error
+    try:
+        if business_object in {1, 2, 4}:
+            from_year = _query_integer(request, "from_year", 2020, 1900, 2100)
+            to_year = _query_integer(
+                request, "to_year", date.today().year, from_year, 2100
+            )
+            result = get_model_summary(business_object, from_year, to_year)
+        else:
+            result = get_model_summary(business_object)
+    except ValueError as error:
+        return JsonResponse({"detail": str(error)}, status=400)
+    if result is None:
+        return JsonResponse(
+            {
+                "detail": (
+                    f"BO{business_object} chart summary is not cached. "
+                    "Refresh it from the model test page before importing it into Power BI."
+                )
+            },
+            status=503,
+        )
+    response = JsonResponse(result, json_dumps_params={"separators": (",", ":")})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@csrf_protect
+@require_POST
+def model_cache_refresh(request: HttpRequest, business_object: int) -> JsonResponse:
+    if not _is_local_test_request(request):
+        raise Http404
+    if business_object not in MODEL_PAGE_CONFIGS:
+        raise Http404
+    try:
+        if business_object in {1, 2, 4}:
+            from_year = _query_integer(request, "from_year", 2020, 1900, 2100)
+            to_year = _query_integer(
+                request, "to_year", date.today().year, from_year, 2100
+            )
+            operation = lambda: refresh_model_summary(business_object, from_year, to_year)
+        else:
+            operation = lambda: refresh_model_summary(business_object)
+    except ValueError as error:
+        return JsonResponse({"detail": str(error)}, status=400)
+    return _run_model_request(
+        request,
+        business_object,
+        operation,
+        authorized=True,
+        include_error_details=True,
+        include_mlops=True,
     )
 
 

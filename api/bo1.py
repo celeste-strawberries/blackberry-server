@@ -55,7 +55,11 @@ def _connection_string() -> str:
 
 
 def _query_rows(
-    page: int, page_size: int, from_year: int, to_year: int | None
+    page: int,
+    page_size: int,
+    from_year: int,
+    to_year: int | None,
+    summary_only: bool = False,
 ) -> tuple[list[tuple], list[str]]:
     predicates = ["d.year >= ?"]
     parameters: list[int] = [from_year]
@@ -105,6 +109,18 @@ def score_bo1_page(page: int, page_size: int, from_year: int, to_year: int | Non
     scored = score_bo1_kmodes(raw, settings.BO1_MODEL_PATH)
     next_page = page + 1 if has_more else None
     scenario_counts = scored["scenario_name"].value_counts().sort_index()
+    results = (
+        scored.groupby(
+            ["time_key", "kmodes_cluster", "scenario_name"],
+            as_index=False,
+            dropna=False,
+        )
+        .size()
+        .rename(columns={"size": "collision_count"})
+        .to_dict(orient="records")
+        if summary_only
+        else json.loads(scored.to_json(orient="records"))
+    )
     return {
         "algorithm": "K-Modes",
         "k": 3,
@@ -121,5 +137,5 @@ def score_bo1_page(page: int, page_size: int, from_year: int, to_year: int | Non
             "scenario_counts": {str(name): int(count) for name, count in scenario_counts.items()},
             "cluster_count_on_page": int(scored["kmodes_cluster"].nunique()),
         },
-        "results": json.loads(scored.to_json(orient="records")),
+        "results": results,
     }

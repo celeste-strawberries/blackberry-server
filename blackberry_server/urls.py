@@ -1,7 +1,13 @@
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from api.views import healthz, model_test_dashboard, model_test_page, model_test_request
+from api.views import (
+    healthz,
+    model_cache_refresh,
+    model_test_dashboard,
+    model_test_page,
+    model_test_request,
+)
 
 
 urlpatterns = [
@@ -11,5 +17,10 @@ urlpatterns = [
     path("test/", model_test_dashboard, name="model-test-dashboard"),
     path("test/<int:business_object>/", model_test_page, name="model-test-page"),
     path("test/run/<int:business_object>/", model_test_request, name="model-test-request"),
+    path(
+        "test/cache/refresh/<int:business_object>/",
+        model_cache_refresh,
+        name="model-cache-refresh",
+    ),
     path("api/v1/", include("api.urls")),
 ]

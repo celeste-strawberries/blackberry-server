@@ -118,7 +118,7 @@ def _features_for_page(data: pd.DataFrame, usual_load: dict[Any, float], preproc
     return features[preprocessing["selected_features"]]
 
 
-def score_bo5_holdout_page(page: int, page_size: int) -> dict[str, Any]:
+def score_bo5_holdout_page(page: int, page_size: int, summary_only: bool = False) -> dict[str, Any]:
     path = Path(settings.BO5_MODEL_PATH)
     if not path.is_file():
         raise FileNotFoundError(f"BO5 XGBoost artifact not found: {path}")
@@ -171,6 +171,22 @@ def score_bo5_holdout_page(page: int, page_size: int) -> dict[str, Any]:
     results["actual_not_attended"] = actual
     results["predicted_not_attended"] = predicted
     results["probability_not_attended"] = probability
+    if summary_only:
+        results["correct_count"] = (actual == predicted).astype(int)
+        results["true_positive_count"] = ((actual == 1) & (predicted == 1)).astype(int)
+        summary = (
+            results.groupby("police_force", as_index=False, dropna=False)
+            .agg(
+                actual_not_attended=("actual_not_attended", "sum"),
+                predicted_not_attended=("predicted_not_attended", "sum"),
+                holdout_count=("actual_not_attended", "size"),
+                correct_count=("correct_count", "sum"),
+                true_positive_count=("true_positive_count", "sum"),
+            )
+        )
+        page_results = summary.to_dict(orient="records")
+    else:
+        page_results = results.to_dict(orient="records")
     return {
         "algorithm": "Tuned XGBoost attendance classifier",
         "holdout_year": 2024,
@@ -180,5 +196,5 @@ def score_bo5_holdout_page(page: int, page_size: int) -> dict[str, Any]:
         "scored_rows": len(rows),
         "next_page": page + 1 if has_more else None,
         "performance": metrics,
-        "results": results.to_dict(orient="records"),
+        "results": page_results,
     }

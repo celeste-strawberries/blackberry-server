@@ -16,7 +16,9 @@ OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
 """
 
 
-def score_bo4_page(page: int, page_size: int, from_year: int, to_year: int) -> dict[str, Any]:
+def score_bo4_page(
+    page: int, page_size: int, from_year: int, to_year: int, summary_only: bool = False
+) -> dict[str, Any]:
     path = Path(settings.BO4_MODEL_PATH)
     if not path.is_file():
         raise FileNotFoundError(f"BO4 Ward CAH artifact not found: {path}")
@@ -43,6 +45,16 @@ def score_bo4_page(page: int, page_size: int, from_year: int, to_year: int) -> d
 
     cluster_counts = rows["cluster_id"].value_counts().sort_index()
     metadata = artifact["metadata"]
+    results = (
+        rows.groupby(["collision_year", "cluster_id"], as_index=False, dropna=False)
+        .size()
+        .rename(columns={"size": "vehicle_count"})
+        .to_dict(orient="records")
+        if summary_only
+        else rows[
+            ["collision_index", "vehicle_reference", "collision_year", "cluster_id"]
+        ].to_dict(orient="records")
+    )
     return {
         "algorithm": "Ward CAH K=4 (nearest-neighbor assignment)",
         "from_year": from_year,
@@ -59,7 +71,5 @@ def score_bo4_page(page: int, page_size: int, from_year: int, to_year: int) -> d
             "training_sample_rows": metadata["cluster_sample_rows"],
             "assignment_rule": "Nearest-neighbor extension of the fitted CAH sample labels.",
         },
-        "results": rows[
-            ["collision_index", "vehicle_reference", "collision_year", "cluster_id"]
-        ].to_dict(orient="records"),
+        "results": results,
     }

@@ -145,11 +145,20 @@ class ModelScoringTests(SimpleTestCase):
                 "api.bo2.read_warehouse", return_value=rows
             ):
                 result = score_bo2_page(1, 3, 2020, 2024)
+                summary = score_bo2_page(1, 3, 2020, 2024, summary_only=True)
             _load_index.cache_clear()
 
         self.assertEqual([row["cluster_id"] for row in result["results"]], [4, 7, -1])
         self.assertEqual(result["performance"]["noise_rows_on_page"], 1)
         self.assertEqual(result["performance"]["clusters_on_page"], 2)
+        self.assertEqual(
+            summary["results"],
+            [
+                {"collision_year": 2024, "cluster_id": -1, "collision_count": 1},
+                {"collision_year": 2024, "cluster_id": 4, "collision_count": 1},
+                {"collision_year": 2024, "cluster_id": 7, "collision_count": 1},
+            ],
+        )
 
     def test_bo3_calculates_holdout_metrics_from_dw_aggregates(self):
         with tempfile.TemporaryDirectory() as temp_dir:

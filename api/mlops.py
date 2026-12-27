@@ -205,7 +205,7 @@ def build_mlops_snapshot(
             "test_route": f"/test/{business_object}/ and /test/run/{business_object}/",
             "json_api": configuration["api_route"],
             "test_runner_access": "DEBUG mode and loopback only",
-            "power_bi": "Not yet connected to these five model endpoints.",
+            "power_bi": "Compact model summaries are available from the authenticated cache endpoints.",
         },
         "monitoring": {
             "status": "Basic",

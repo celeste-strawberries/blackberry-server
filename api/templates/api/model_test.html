@@ -164,6 +164,7 @@
     <h2>Run against Azure DW</h2>
     <p class="muted">This local-only test page uses the DW configuration on the server. Credentials stay server-side; predictions are not stored. Timing includes the DW request, model scoring, and lifecycle snapshot.</p>
     <form id="test-form" class="controls">
+      {% csrf_token %}
       <label>Page <input id="page" type="number" min="1" max="1000000" value="1"></label>
       <label>Rows per page <input id="page-size" type="number" min="1" max="{{ max_page_size }}" value="100"></label>
       {% if has_year_filters %}
@@ -171,8 +172,9 @@
         <label>To year <input id="to-year" type="number" min="1900" max="2100" value="{{ current_year }}"></label>
       {% endif %}
       <button id="run-button" type="submit">Run model test</button>
+      <button id="cache-button" type="button">Refresh model output for Power BI</button>
     </form>
-    <div id="status" class="status" role="status" aria-live="polite">Ready. Run a request to inspect model output.</div>
+    <div id="status" class="status" role="status" aria-live="polite">Run a test page or refresh this model's compact Power BI output from Azure.</div>
   </section>
 
   <section class="panel" id="performance">
@@ -200,6 +202,7 @@
   const config = JSON.parse(document.getElementById("page-config").textContent);
   const form = document.getElementById("test-form");
   const button = document.getElementById("run-button");
+  const cacheButton = document.getElementById("cache-button");
   const status = document.getElementById("status");
 
   function addStat(label, value, id) {
@@ -288,57 +291,67 @@
     }
   }
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    button.disabled = true;
+  function setBusy(isBusy) {
+    button.disabled = isBusy;
+    cacheButton.disabled = isBusy;
+  }
+
+  function renderResponse(payload, elapsed) {
+    const rows = Array.isArray(payload.results) ? payload.results : [];
+    document.getElementById("summary").replaceChildren();
+    addStat("Response time", `${elapsed} ms`, "response-time");
+    addStat("Algorithm", payload.algorithm || "Model");
+    addStat("DW rows", payload.source_rows ?? rows.length);
+    addStat("Scored rows", payload.scored_rows ?? rows.length);
+    if (payload.unscored_rows !== undefined) addStat("Unscored rows", payload.unscored_rows);
+    if (payload.next_page !== undefined) addStat("Next page", payload.next_page ?? "None");
+    if (payload.cache) {
+      addStat("Summary cache", payload.cache.status);
+      addStat("Cache updated", payload.cache.updated_at);
+    }
+    document.getElementById("metrics").textContent = JSON.stringify(payload.performance || payload, null, 2);
+    renderMLOps(payload.mlops);
+    renderRows(rows);
+    return rows.length;
+  }
+
+  async function sendRequest(url, method) {
+    const headers = { Accept: "application/json" };
+    if (method === "POST") {
+      headers["X-CSRFToken"] = document.querySelector("[name=csrfmiddlewaretoken]").value;
+    }
+    const response = await fetch(url, { method, headers });
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error(`The local test route returned HTTP ${response.status} with a non-JSON response. Check the server console.`);
+    }
+    if (!response.ok) {
+      throw new Error(payload.detail || `Request failed with HTTP ${response.status}.`);
+    }
+    return payload;
+  }
+
+  async function runRequest(url, method, action) {
+    setBusy(true);
     status.className = "status";
-    status.textContent = "Requesting DW rows and scoring them… (0.0 s elapsed)";
+    status.textContent = `${action}… (0.0 s elapsed)`;
     document.getElementById("summary").replaceChildren();
     document.getElementById("results").textContent = "Loading…";
     document.getElementById("mlops-grid").textContent = "Waiting for test result…";
-    const url = new URL(`/test/run/${config.business_object}/`, window.location.origin);
-    if ([1, 2, 4, 5].includes(config.business_object)) {
-      url.searchParams.set("page", document.getElementById("page").value);
-      url.searchParams.set("page_size", document.getElementById("page-size").value);
-    }
-    if (config.has_year_filters) {
-      url.searchParams.set("from_year", document.getElementById("from-year").value);
-      url.searchParams.set("to_year", document.getElementById("to-year").value);
-    }
     const start = performance.now();
-    addStat("Response time", "0.0 s", "response-time");
     const timer = window.setInterval(() => {
       const elapsed = ((performance.now() - start) / 1000).toFixed(1);
-      const time = document.getElementById("response-time");
-      if (time) time.textContent = `${elapsed} s`;
-      status.textContent = `Requesting DW rows and scoring them… (${elapsed} s elapsed)`;
+      status.textContent = `${action}… (${elapsed} s elapsed)`;
     }, 250);
     try {
-      const response = await fetch(url, { headers: { Accept: "application/json" } });
-      let payload;
-      try {
-        payload = await response.json();
-      } catch {
-        throw new Error(`The local test route returned HTTP ${response.status} with a non-JSON response. Check the server console.`);
-      }
-      if (!response.ok) {
-        throw new Error(payload.detail || `Request failed with HTTP ${response.status}.`);
-      }
+      const payload = await sendRequest(url, method);
       const elapsed = Math.round(performance.now() - start);
-      document.getElementById("response-time").textContent = `${elapsed} ms`;
-      const rows = Array.isArray(payload.results) ? payload.results : [];
-      addStat("Algorithm", payload.algorithm || "Model");
-      addStat("DW rows", payload.source_rows ?? rows.length);
-      addStat("Scored rows", payload.scored_rows ?? rows.length);
-      if (payload.unscored_rows !== undefined) addStat("Unscored rows", payload.unscored_rows);
-      if (payload.next_page !== undefined) addStat("Next page", payload.next_page ?? "None");
-      document.getElementById("metrics").textContent = JSON.stringify(payload.performance || payload, null, 2);
-      renderMLOps(payload.mlops);
-      renderRows(rows);
-      status.textContent = `Completed. Returned ${rows.length} scored row(s) in ${elapsed} ms.`;
+      const rowCount = renderResponse(payload, elapsed);
+      status.textContent = `${action} completed. Returned ${rowCount} row(s) in ${elapsed} ms.`;
     } catch (error) {
       status.className = "status error";
-      document.getElementById("response-time").textContent = `${Math.round(performance.now() - start)} ms`;
       const message = error instanceof TypeError && error.message === "Failed to fetch"
         ? "Could not reach the local Django server. Check http://127.0.0.1:8000/healthz and restart the server if needed."
         : error instanceof Error ? error.message : String(error);
@@ -348,8 +361,33 @@
       document.getElementById("mlops-grid").textContent = `Lifecycle snapshot unavailable: ${message}`;
     } finally {
       window.clearInterval(timer);
-      button.disabled = false;
+      setBusy(false);
     }
+  }
+
+  function addYearRange(url) {
+    if (config.has_year_filters) {
+      url.searchParams.set("from_year", document.getElementById("from-year").value);
+      url.searchParams.set("to_year", document.getElementById("to-year").value);
+    }
+    return url;
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const url = new URL(`/test/run/${config.business_object}/`, window.location.origin);
+    if ([1, 2, 4, 5].includes(config.business_object)) {
+      url.searchParams.set("page", document.getElementById("page").value);
+      url.searchParams.set("page_size", document.getElementById("page-size").value);
+    }
+    addYearRange(url);
+    runRequest(url, "GET", "Requesting DW rows and scoring them");
+  });
+
+  cacheButton.addEventListener("click", () => {
+    const url = new URL(`/test/cache/refresh/${config.business_object}/`, window.location.origin);
+    addYearRange(url);
+    runRequest(url, "POST", "Scoring all required DW rows and refreshing the Power BI output");
   });
 
   if (new URLSearchParams(window.location.search).get("run") === "1") {
