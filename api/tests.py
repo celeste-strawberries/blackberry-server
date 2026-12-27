@@ -3,7 +3,6 @@ from unittest.mock import patch
 
 import pyodbc
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 
@@ -127,6 +126,10 @@ class ModelArtifactCompatibilityTests(SimpleTestCase):
 
 
 class ApiEndpointTests(TestCase):
+    def _force_login_report_reader(self):
+        user = get_user_model().objects.create_user(username="report_reader")
+        self.client.force_login(user)
+
     def test_homepage_redirects_to_powerbi_dashboard(self):
         response = self.client.get("/")
 
@@ -160,6 +163,7 @@ class ApiEndpointTests(TestCase):
 
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     def test_each_model_test_page_renders(self):
+        self._force_login_report_reader()
         for business_object in range(1, 6):
             with self.subTest(business_object=business_object):
                 response = self.client.get(f"/test/{business_object}/")
@@ -182,6 +186,8 @@ class ApiEndpointTests(TestCase):
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     @patch("api.views.build_mlops_snapshot")
     def test_test_overview_routes_show_model_options_and_readiness(self, build_snapshot):
+        self._force_login_report_reader()
+
         def snapshot_for_model(_business_object, _result, _duration, **kwargs):
             artifact_name = (
                 "bo3_sarima.pkl"
@@ -233,6 +239,7 @@ class ApiEndpointTests(TestCase):
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     @patch("api.views.build_mlops_snapshot")
     def test_sarima_details_page_uses_the_shared_model_test_layout(self, build_snapshot):
+        self._force_login_report_reader()
         build_snapshot.return_value = {
             "training": {"model": "BO3 SARIMA monthly forecast"},
             "deployment": {},
@@ -269,6 +276,7 @@ class ApiEndpointTests(TestCase):
     def test_sarima_details_page_can_run_the_forecast(
         self, forecast, build_snapshot
     ):
+        self._force_login_report_reader()
         response = self.client.get("/test/run/3/sarima/")
 
         self.assertEqual(response.status_code, 200)
@@ -289,6 +297,14 @@ class ApiEndpointTests(TestCase):
 
     @override_settings(DEBUG=False, API_USERNAME="model-user", API_PASSWORD="model-password")
     @patch(
+        "api.views.refresh_model_summary",
+        return_value={"algorithm": "DBSCAN", "results": []},
+    )
+    @patch(
+        "api.views.forecast_bo3_sarima",
+        return_value={"algorithm": "Seasonal ARIMA", "results": []},
+    )
+    @patch(
         "api.views.score_bo3_holdout",
         return_value={"algorithm": "Extra Trees", "results": []},
     )
@@ -302,10 +318,11 @@ class ApiEndpointTests(TestCase):
                 "file": "test.pkl",
             },
             "monitoring": {"status": "Basic", "server_processing_ms": 0},
+            "deployment": {},
         },
     )
-    def test_production_model_operations_require_the_mlops_operators_group(
-        self, _build_snapshot, _score_holdout
+    def test_model_operations_are_restricted_to_report_reader(
+        self, _build_snapshot, _score_holdout, _forecast_sarima, _refresh_summary
     ):
         routes = (
             ("GET", "/test/"),
@@ -325,25 +342,34 @@ class ApiEndpointTests(TestCase):
         regular_user = user_model.objects.create_user(username="viewer")
         self.client.force_login(regular_user)
         for method, path in routes:
-            with self.subTest(method=method, path=path, user="non-operator"):
+            with self.subTest(method=method, path=path, user="not-report-reader"):
                 response = getattr(self.client, method.lower())(path)
                 self.assertEqual(response.status_code, 403)
 
-        operator = user_model.objects.create_user(username="operator")
-        operators_group = Group.objects.create(name="MLOps Operators")
-        operator.groups.add(operators_group)
-        self.client.force_login(operator)
+        report_reader = user_model.objects.create_user(username="report_reader")
+        self.client.force_login(report_reader)
+        for method, path in routes:
+            with self.subTest(method=method, path=path, user="report_reader"):
+                response = getattr(self.client, method.lower())(path)
+                self.assertEqual(response.status_code, 200)
 
-        overview = self.client.get("/test/")
-        run_result = self.client.get("/test/run/3/")
+    @override_settings(DEBUG=True)
+    def test_debug_loopback_still_requires_report_reader_login(self):
+        self.assertEqual(self.client.get("/test/").status_code, 302)
 
-        self.assertEqual(overview.status_code, 200)
-        self.assertEqual(run_result.status_code, 200)
-        self.assertEqual(run_result.json()["algorithm"], "Extra Trees")
+        viewer = get_user_model().objects.create_user(username="viewer")
+        self.client.force_login(viewer)
+        self.assertEqual(self.client.get("/test/").status_code, 403)
+
+        report_reader = get_user_model().objects.create_user(username="report_reader")
+        self.client.force_login(report_reader)
+        self.assertEqual(self.client.get("/test/1/").status_code, 200)
 
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     @patch("api.views.build_mlops_snapshot")
     def test_overview_marks_missing_artifact_for_review(self, build_snapshot):
+        self._force_login_report_reader()
+
         def snapshot_for_bo(business_object, _result, _duration, **_kwargs):
             if business_object == 2:
                 raise FileNotFoundError("missing artifact")
@@ -526,6 +552,7 @@ class ApiEndpointTests(TestCase):
     def test_local_post_refreshes_bo_summary_and_includes_lifecycle(
         self, build_snapshot, refresh_summary
     ):
+        self._force_login_report_reader()
         response = self.client.post(
             "/test/cache/refresh/2/?from_year=2020&to_year=2024"
         )
@@ -555,7 +582,8 @@ class ApiEndpointTests(TestCase):
         "api.views.build_mlops_snapshot",
         return_value={"monitoring": {"status": "Basic", "server_processing_ms": 0}},
     )
-    def test_local_test_runner_includes_mlops_without_browser_auth(self, build_snapshot, score_holdout):
+    def test_local_test_runner_includes_mlops_for_report_reader(self, build_snapshot, score_holdout):
+        self._force_login_report_reader()
         response = self.client.get("/test/run/3/")
 
         self.assertEqual(response.status_code, 200)
@@ -568,6 +596,7 @@ class ApiEndpointTests(TestCase):
     @override_settings(DEBUG=True, API_USERNAME="model-user", API_PASSWORD="model-password")
     @patch("api.views.score_bo3_holdout", side_effect=RuntimeError("DW aggregation failed"))
     def test_local_test_runner_shows_the_actual_scoring_error(self, _score_holdout):
+        self._force_login_report_reader()
         response = self.client.get("/test/run/3/")
 
         self.assertEqual(response.status_code, 503)

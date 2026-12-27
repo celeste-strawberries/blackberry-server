@@ -79,11 +79,16 @@
         flex-direction: column;
         overflow-x: hidden;
         overflow-y: auto;
-        overscroll-behavior: contain;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
         position: absolute;
         top: 0;
         transform-origin: top left;
         z-index: 2;
+      }
+
+      #django-report-navigation::-webkit-scrollbar {
+        display: none;
       }
 
       .nav-brand {
@@ -116,7 +121,6 @@
         padding: 0;
       }
 
-      .business-object-link,
       .page-link {
         border-radius: 0.5em;
         color: #f7f3fa;
@@ -124,16 +128,26 @@
         text-decoration: none;
       }
 
-      .business-object-link {
-        background: #3d2b55;
-        box-sizing: border-box;
+      .module-list {
         display: flex;
-        font-weight: 700;
-        height: 4.167em;
-        align-items: center;
+        flex-direction: column;
+        gap: 0.5em;
+        list-style: none;
         margin: 0 0 0.75em 1em;
-        padding: 0 0.5em;
+        padding: 0;
         width: 14.667em;
+      }
+
+      .module-link {
+        background: #3d2b55;
+        border-radius: 0.5em;
+        color: #f7f3fa;
+        display: flex;
+        align-items: center;
+        font-weight: 700;
+        min-height: 3.333em;
+        padding: 0.5em 0.65em;
+        text-decoration: none;
       }
 
       .sidebar-signout {
@@ -146,13 +160,14 @@
         width: 100%;
       }
 
-      .business-object-link:hover,
+      .module-link:hover,
       .page-link:hover {
         background: #54407a;
       }
 
-      .business-object-link[aria-current="page"] {
-        background: #ff674d;
+      .module-link[aria-current="page"] {
+        background: #ff795f;
+        color: #2b1b3d;
       }
 
       .page-list {
@@ -165,10 +180,19 @@
         width: 14.667em;
       }
 
+      .page-list[hidden],
+      section[hidden] {
+        display: none;
+      }
+
       .page-link {
         color: #ddd4e5;
         line-height: 1.2;
         padding: 0.75em 0.65em;
+      }
+
+      .page-link::before {
+        content: "> ";
       }
 
       .page-link[aria-current="page"] {
@@ -187,8 +211,10 @@
             id="powerbi-report-frame"
             class="powerbi-report-frame"
             data-report-page="{{ current_page }}"
+            data-business-object="{{ business_object }}"
             src="{{ embed_url }}"
             title="BO{{ business_object }} {{ page_title }} Power BI report"
+            loading="eager"
             allowfullscreen
           ></iframe>
         </div>
@@ -198,18 +224,29 @@
             <span>Business objectives</span>
           </div>
           <p class="nav-heading">MODULES</p>
+          <ul class="module-list">
+            {% for section in navigation %}
+              <li>
+                <a
+                  class="module-link"
+                  href="{% url 'powerbi:bo-dashboard' business_object=section.business_object %}"
+                  data-business-object="{{ section.business_object }}"
+                  data-default-page="{{ section.default_page }}"
+                  {% if section.business_object == business_object %}aria-current="page"{% endif %}
+                >{{ section.title }}</a>
+              </li>
+            {% endfor %}
+          </ul>
+          <p id="current-pages-heading" class="nav-heading">BO{{ business_object }} PAGES</p>
           {% for section in navigation %}
-            <section data-business-object-section="{{ section.business_object }}">
-              <a
-                class="business-object-link"
-                href="{% url 'powerbi:bo-dashboard' business_object=section.business_object %}"
-                data-business-object="{{ section.business_object }}"
-                data-default-page="{{ section.default_page }}"
-                {% if section.business_object == business_object %}aria-current="page"{% endif %}
-              >{{ section.title }}</a>
+            <section
+              data-business-object-section="{{ section.business_object }}"
+              data-default-page="{{ section.default_page }}"
+              data-dashboard-url="{% url 'powerbi:bo-dashboard' business_object=section.business_object %}"
+              {% if section.business_object != business_object %}hidden{% endif %}
+            >
               <ul
                 class="page-list"
-                {% if section.business_object != business_object %}hidden{% endif %}
               >
                 {% for page in section.pages %}
                   <li>
@@ -237,17 +274,46 @@
       const reportContainer = document.getElementById("report-container");
       const reportViewport = document.getElementById("report-viewport");
       const djangoNavigation = document.getElementById("django-report-navigation");
+      const currentPagesHeading = document.getElementById("current-pages-heading");
       const reportFrames = new Map();
       const initialReportFrame = document.getElementById("powerbi-report-frame");
       const pageLinks = [...djangoNavigation.querySelectorAll(".page-link")];
-      const businessObjectLinks = [
-        ...djangoNavigation.querySelectorAll(".business-object-link"),
+      const moduleLinks = [...djangoNavigation.querySelectorAll(".module-link")];
+      const businessObjectSections = [
+        ...djangoNavigation.querySelectorAll("[data-business-object-section]"),
       ];
       reportFrames.set(initialReportFrame.dataset.reportPage, initialReportFrame);
       const reportPageWidth = 1480;
       const reportPageHeight = 720;
       const reportSidebarWidth = 200;
       const reportContentWidth = 1280;
+
+      function getOrCreateReportFrame(pageLink) {
+        const pageName = pageLink.dataset.reportPage;
+        let frame = reportFrames.get(pageName);
+        if (!frame) {
+          frame = document.createElement("iframe");
+          frame.className = "powerbi-report-frame";
+          frame.dataset.reportPage = pageName;
+          frame.title =
+            `BO${pageLink.dataset.businessObject} ${pageLink.textContent.trim()} Power BI report`;
+          frame.allowFullscreen = true;
+          frame.loading = "eager";
+          frame.src = pageLink.dataset.embedUrl;
+          frame.hidden = true;
+          reportViewport.appendChild(frame);
+          reportFrames.set(pageName, frame);
+        }
+        return frame;
+      }
+
+      function preloadBusinessObject(businessObject) {
+        for (const pageLink of pageLinks) {
+          if (pageLink.dataset.businessObject === businessObject) {
+            getOrCreateReportFrame(pageLink);
+          }
+        }
+      }
 
       function activateReportPage(pageName, updateHistory = true) {
         const pageLink = pageLinks.find(
@@ -258,19 +324,7 @@
         }
 
         const businessObject = pageLink.dataset.businessObject;
-        let frame = reportFrames.get(pageName);
-        if (!frame) {
-          frame = document.createElement("iframe");
-          frame.className = "powerbi-report-frame";
-          frame.dataset.reportPage = pageName;
-          frame.title = `BO${businessObject} ${pageLink.textContent.trim()} Power BI report`;
-          frame.allowFullscreen = true;
-          frame.src = pageLink.dataset.embedUrl;
-          frame.hidden = true;
-          reportViewport.appendChild(frame);
-          reportFrames.set(pageName, frame);
-        }
-
+        getOrCreateReportFrame(pageLink);
         for (const [cachedPage, cachedFrame] of reportFrames) {
           cachedFrame.hidden = cachedPage !== pageName;
         }
@@ -281,20 +335,19 @@
             link.removeAttribute("aria-current");
           }
         }
-        for (const link of businessObjectLinks) {
+        for (const link of moduleLinks) {
           if (link.dataset.businessObject === businessObject) {
             link.setAttribute("aria-current", "page");
           } else {
             link.removeAttribute("aria-current");
           }
         }
-        for (const section of djangoNavigation.querySelectorAll(
-          "[data-business-object-section]"
-        )) {
+        currentPagesHeading.textContent = `BO${businessObject} PAGES`;
+        for (const section of businessObjectSections) {
           const sectionObject = section.dataset.businessObjectSection;
-          section.querySelector(".page-list").hidden =
-            sectionObject !== businessObject;
+          section.hidden = sectionObject !== businessObject;
         }
+        preloadBusinessObject(businessObject);
 
         if (updateHistory) {
           window.history.pushState({ pageName }, "", pageLink.href);
@@ -320,18 +373,16 @@
         if (!(target instanceof Element)) {
           return;
         }
-
         const pageLink = target.closest(".page-link");
         if (pageLink) {
           event.preventDefault();
           activateReportPage(pageLink.dataset.reportPage);
           return;
         }
-
-        const businessObjectLink = target.closest(".business-object-link");
-        if (businessObjectLink) {
+        const moduleLink = target.closest(".module-link");
+        if (moduleLink) {
           event.preventDefault();
-          activateReportPage(businessObjectLink.dataset.defaultPage);
+          activateReportPage(moduleLink.dataset.defaultPage);
         }
       });
 
@@ -344,11 +395,13 @@
           activateReportPage(pageLink.dataset.reportPage, false);
           return;
         }
-        const businessObjectLink = businessObjectLinks.find(
-          (link) => new URL(link.href).pathname === currentPath
+        const section = businessObjectSections.find(
+          (item) =>
+            new URL(item.dataset.dashboardUrl, window.location.origin).pathname ===
+            currentPath
         );
-        if (businessObjectLink) {
-          activateReportPage(businessObjectLink.dataset.defaultPage, false);
+        if (section) {
+          activateReportPage(section.dataset.defaultPage, false);
         }
       });
 
@@ -379,19 +432,13 @@
         djangoNavigation.style.transform = `scale(${scale})`;
       }
 
-      const sidebarScrollKey = "blackberry-powerbi-sidebar-scroll";
-      djangoNavigation.scrollTop =
-        Number(sessionStorage.getItem(sidebarScrollKey)) || 0;
-      djangoNavigation.addEventListener("scroll", () => {
-        sessionStorage.setItem(sidebarScrollKey, djangoNavigation.scrollTop);
-      });
-
       if ("ResizeObserver" in window) {
         new ResizeObserver(alignNavigationOverlay).observe(reportContainer);
       } else {
         window.addEventListener("resize", alignNavigationOverlay);
       }
       alignNavigationOverlay();
+      preloadBusinessObject(initialReportFrame.dataset.businessObject);
     </script>
   </body>
 </html>

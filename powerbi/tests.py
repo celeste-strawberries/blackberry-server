@@ -29,6 +29,12 @@ class PowerBIDashboardTests(TestCase):
         response = self.client.get(reverse("powerbi:bo-dashboard", args=[1]))
 
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "MODULES")
+        self.assertContains(
+            response,
+            'id="current-pages-heading" class="nav-heading">BO1 PAGES</p>',
+        )
+        self.assertContains(response, 'class="module-link"')
         self.assertContains(response, "Overview &amp; headlines")
         self.assertContains(response, "Conditions")
         self.assertContains(response, "Model insights")

@@ -31,7 +31,7 @@ from api.model_summaries import (
 
 logger = logging.getLogger(__name__)
 
-MLOPS_OPERATORS_GROUP = "MLOps Operators"
+MLOPS_OPERATOR_USERNAME = "report_reader"
 
 MODEL_PAGE_CONFIGS = {
     1: {
@@ -82,11 +82,10 @@ def _model_ops_required(view_func: Callable[..., HttpResponse]) -> Callable[...,
                 is_local = False
             if not is_local:
                 raise Http404
-        else:
-            if not request.user.is_authenticated:
-                return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
-            if not request.user.groups.filter(name=MLOPS_OPERATORS_GROUP).exists():
-                raise PermissionDenied
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
+        if request.user.get_username() != MLOPS_OPERATOR_USERNAME:
+            raise PermissionDenied
         return view_func(request, *args, **kwargs)
 
     return wrapped
