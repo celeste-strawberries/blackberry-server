@@ -49,6 +49,7 @@ VERSION_PACKAGES = {
     "pandas_version": "pandas",
     "scikit_learn_version": "scikit-learn",
     "kmodes_version": "kmodes",
+    "statsmodels_version": "statsmodels",
     "xgboost_version": "xgboost",
 }
 
@@ -92,10 +93,16 @@ def _compatible_version(name: str, expected: str, actual: str) -> bool:
 
 
 def build_mlops_snapshot(
-    business_object: int, result: dict[str, Any], server_processing_ms: float
+    business_object: int,
+    result: dict[str, Any],
+    server_processing_ms: float,
+    *,
+    artifact_setting: str | None = None,
 ) -> dict[str, Any]:
     configuration = MODEL_INFO[business_object]
-    artifact_path = Path(getattr(settings, configuration["artifact_setting"]))
+    artifact_path = Path(
+        getattr(settings, artifact_setting or configuration["artifact_setting"])
+    )
     if not artifact_path.is_file():
         raise FileNotFoundError(f"Model artifact not found: {artifact_path}")
     with artifact_path.open("rb") as artifact_file:

@@ -196,7 +196,7 @@
       <section id="current-status">
         <p class="page-kicker">Model operations · Current state</p>
         <h1>Road safety model test bench</h1>
-        <p>Five road-safety models · local evaluation service</p>
+        <p>Five road-safety objectives · six model artifacts · local evaluation service</p>
         <div class="alert-banner">
           <span class="alert-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 22 20H2L12 3Z"></path><path d="M12 9v5m0 3h.01"></path></svg></span>
           <span><strong>Development environment</strong> Azure connectivity is checked when you run a model test. This overview does not query the warehouse.</span>
@@ -237,7 +237,13 @@
                 <td><code>{{ model.artifact_name }}</code></td>
                 <td><span class="status-pill {% if model.compatibility == 'Match' %}good{% else %}warn{% endif %}">{{ model.compatibility }}</span></td>
                 <td><span class="status-pill {% if model.ready %}good{% else %}warn{% endif %}"><span class="status-dot"></span>{% if model.ready %}Ready{% else %}Review{% endif %}</span></td>
-                <td><div class="table-actions"><a href="/test/{{ model.business_object }}/">Details</a><a class="run-action" href="/test/{{ model.business_object }}/?run=1" aria-label="Run BO{{ model.business_object }} scoring test">Run test</a></div></td>
+                <td><div class="table-actions">
+                  {% if model.api_route %}
+                  <a class="run-action" href="{{ model.api_route }}" aria-label="Run BO3 SARIMA forecast">Run forecast</a>
+                  {% else %}
+                  <a href="/test/{{ model.business_object }}/">Details</a><a class="run-action" href="/test/{{ model.business_object }}/?run=1" aria-label="Run BO{{ model.business_object }} scoring test">Run test</a>
+                  {% endif %}
+                </div></td>
               </tr>
           {% endfor %}
             </tbody>

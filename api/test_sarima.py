@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from django.test import SimpleTestCase, override_settings
 
+from api.mlops import build_mlops_snapshot
 from models import train_artifacts
 
 
@@ -27,6 +28,27 @@ class _FakeSarimaModel:
 
 
 class SarimaArtifactTests(SimpleTestCase):
+    def test_sarima_artifact_readiness_checks_statsmodels_version(self):
+        artifact = {
+            "metadata": {
+                "model_name": "BO3 SARIMA monthly forecast",
+                "statsmodels_version": version("statsmodels"),
+            }
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            artifact_path = Path(temp_dir) / "bo3_sarima.pkl"
+            with artifact_path.open("wb") as artifact_file:
+                pickle.dump(artifact, artifact_file)
+
+            with override_settings(BO3_SARIMA_MODEL_PATH=artifact_path):
+                snapshot = build_mlops_snapshot(
+                    3, {}, 0.0, artifact_setting="BO3_SARIMA_MODEL_PATH"
+                )
+
+        self.assertEqual(snapshot["packaging"]["file"], "bo3_sarima.pkl")
+        self.assertEqual(snapshot["packaging"]["runtime_compatibility"], "Match")
+        self.assertEqual(snapshot["training"]["model"], "BO3 SARIMA monthly forecast")
+
     def test_bo3_training_command_trains_extra_trees_and_sarima(self):
         train_extra_trees = Mock()
         with (

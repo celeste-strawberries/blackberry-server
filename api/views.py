@@ -126,9 +126,30 @@ def model_test_dashboard(request: HttpRequest) -> HttpResponse:
     if not _is_local_test_request(request):
         raise Http404
     model_cards = []
+    model_artifacts = []
     for business_object, configuration in MODEL_PAGE_CONFIGS.items():
+        model_artifacts.append((business_object, configuration, None))
+        if business_object == 3:
+            model_artifacts.append(
+                (
+                    3,
+                    {
+                        "menu_label": "BO3 · SARIMA forecast",
+                        "description": "12-month KSI and collision forecasts",
+                        "api_route": "/api/v1/bo3/sarima-forecast/",
+                    },
+                    "BO3_SARIMA_MODEL_PATH",
+                )
+            )
+
+    for business_object, configuration, artifact_setting in model_artifacts:
         try:
-            lifecycle = build_mlops_snapshot(business_object, {}, 0.0)
+            if artifact_setting is None:
+                lifecycle = build_mlops_snapshot(business_object, {}, 0.0)
+            else:
+                lifecycle = build_mlops_snapshot(
+                    business_object, {}, 0.0, artifact_setting=artifact_setting
+                )
         except FileNotFoundError:
             model_cards.append(
                 {

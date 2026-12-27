@@ -149,32 +149,57 @@ class ApiEndpointTests(SimpleTestCase):
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     @patch("api.views.build_mlops_snapshot")
     def test_test_overview_routes_show_model_options_and_readiness(self, build_snapshot):
-        build_snapshot.side_effect = lambda _business_object, _result, _duration: {
-            "training": {"model": "Test model"},
-            "packaging": {
-                "runtime_compatibility": "Match",
-                "status": "Artifact present",
-                "file": "test.pkl",
-            },
-        }
+        def snapshot_for_model(_business_object, _result, _duration, **kwargs):
+            artifact_name = (
+                "bo3_sarima.pkl"
+                if kwargs.get("artifact_setting") == "BO3_SARIMA_MODEL_PATH"
+                else "test.pkl"
+            )
+            return {
+                "training": {"model": "Test model"},
+                "packaging": {
+                    "runtime_compatibility": "Match",
+                    "status": "Artifact present",
+                    "file": artifact_name,
+                },
+            }
+
+        build_snapshot.side_effect = snapshot_for_model
 
         response = self.client.get("/test")
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Road safety model test bench")
-        self.assertContains(response, "5 / 5")
+        self.assertContains(response, "6 / 6")
         self.assertContains(response, "Present and runtime-matched")
+        self.assertContains(response, "BO3 · SARIMA forecast")
+        self.assertContains(response, "bo3_sarima.pkl")
+        self.assertContains(response, "/api/v1/bo3/sarima-forecast/")
         self.assertContains(response, "Current system state")
         self.assertContains(response, "MLOps lifecycle")
         self.assertContains(response, "/test/5/?run=1")
+        overview_table = response.content.decode().split("<tbody>", 1)[1].split(
+            "</tbody>", 1
+        )[0]
+        self.assertLess(
+            overview_table.index("BO3 · KSI forecast"),
+            overview_table.index("BO3 · SARIMA forecast"),
+        )
+        self.assertLess(
+            overview_table.index("BO3 · SARIMA forecast"),
+            overview_table.index("BO4 · Vehicle profiles"),
+        )
         build_snapshot.assert_called()
-        self.assertEqual(build_snapshot.call_count, 5)
+        self.assertEqual(build_snapshot.call_count, 6)
+        build_snapshot.assert_any_call(
+            3, {}, 0.0, artifact_setting="BO3_SARIMA_MODEL_PATH"
+        )
         self.assertEqual(self.client.get("/").status_code, 302)
 
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     @patch("api.views.build_mlops_snapshot")
     def test_overview_marks_missing_artifact_for_review(self, build_snapshot):
-        def snapshot_for_bo(business_object, _result, _duration):
+        def snapshot_for_bo(business_object, _result, _duration, **_kwargs):
             if business_object == 2:
                 raise FileNotFoundError("missing artifact")
             return {
