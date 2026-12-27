@@ -1,3 +1,4 @@
+from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
@@ -11,6 +12,7 @@ from api.views import (
 
 
 urlpatterns = [
+    path("admin/", admin.site.urls),
     path("healthz", healthz, name="healthz"),
     path("", RedirectView.as_view(url="/test/", permanent=False), name="home"),
     path("test", model_test_dashboard, name="model-test-dashboard-no-slash"),

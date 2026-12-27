@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboards | Blackberry Analytics</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Segoe UI", sans-serif;
+        color: #2b1b3d;
+        background: #f4f1f7;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+      }
+
+      main {
+        background: white;
+        border: 1px solid #ded8e6;
+        border-radius: 0.75rem;
+        margin: 4rem auto;
+        max-width: 52rem;
+        padding: 2rem;
+        width: calc(100% - 4rem);
+      }
+
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+
+      nav a {
+        background: #5d2b83;
+        border-radius: 0.5rem;
+        color: white;
+        padding: 1rem 1.5rem;
+        text-decoration: none;
+      }
+
+      form {
+        margin-top: 2rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>Blackberry Analytics</p>
+      <h1>Your dashboards</h1>
+      <p>Choose a business-object dashboard assigned to your account.</p>
+      <nav aria-label="Available business object dashboards">
+        {% for item in business_objects %}
+          <a href="{% url 'powerbi:bo-dashboard' business_object=item %}">BO{{ item }}</a>
+        {% endfor %}
+      </nav>
+      <form method="post" action="{% url 'powerbi:logout' %}">
+        {% csrf_token %}
+        <button type="submit">Sign out</button>
+      </form>
+    </main>
+  </body>
+</html>

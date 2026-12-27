@@ -3,41 +3,271 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Power BI | Blackberry</title>
+    <title>BO{{ business_object }} | Blackberry Analytics</title>
     <style>
       :root {
         color-scheme: light;
         font-family: "Segoe UI", sans-serif;
         color: #2b1b3d;
-        background: #f4f1f7;
+        background: #2b1b3d;
       }
 
       body {
         margin: 0;
         min-height: 100vh;
-        display: grid;
-        place-items: center;
+      }
+
+      a {
+        color: #5d2b83;
+      }
+
+      form {
+        margin: 0;
+      }
+
+      button {
+        background: #5d2b83;
+        border: 0;
+        border-radius: 0.4rem;
+        color: white;
+        cursor: pointer;
+        padding: 0.55rem 0.8rem;
       }
 
       main {
         box-sizing: border-box;
-        width: min(40rem, calc(100% - 2rem));
-        padding: 2rem;
-        border: 1px solid #ded8e6;
-        border-radius: 0.75rem;
-        background: #fff;
+        height: 100vh;
+        padding: 0;
       }
 
-      p {
-        line-height: 1.5;
+      #report-container {
+        box-sizing: border-box;
+        background: #2b1b3d;
+        height: 100%;
+        overflow: hidden;
+        position: relative;
+        width: 100%;
       }
+
+      #report-viewport {
+        overflow: hidden;
+        position: absolute;
+        transform-origin: top left;
+        z-index: 1;
+      }
+
+      #powerbi-report-frame {
+        border: 0;
+        height: 720px;
+        position: absolute;
+        top: 0;
+        transform-origin: top left;
+        width: 1280px;
+      }
+
+      #django-report-navigation {
+        background: #2b1b3d;
+        border-right: 0.25em solid #14b87a;
+        box-sizing: border-box;
+        color: #f7f3fa;
+        display: flex;
+        flex-direction: column;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        position: absolute;
+        top: 0;
+        transform-origin: top left;
+        z-index: 2;
+      }
+
+      .nav-brand {
+        border-bottom: 1px solid #59466c;
+        box-sizing: border-box;
+        height: 4.833em;
+        line-height: 1.25;
+        margin: 0.5em 0 0.833em 1em;
+        padding: 0.5em 0 0;
+        width: 15em;
+      }
+
+      .nav-brand strong,
+      .nav-brand span {
+        display: block;
+      }
+
+      .nav-brand span,
+      .nav-heading {
+        color: #c7bbd2;
+        font-size: 0.78em;
+      }
+
+      .nav-heading {
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        height: 2.333em;
+        line-height: 2.333em;
+        margin: 0 0 0 1em;
+        padding: 0;
+      }
+
+      .business-object-link,
+      .page-link {
+        border-radius: 0.5em;
+        color: #f7f3fa;
+        display: block;
+        text-decoration: none;
+      }
+
+      .business-object-link {
+        background: #3d2b55;
+        box-sizing: border-box;
+        display: flex;
+        font-weight: 700;
+        height: 4.167em;
+        align-items: center;
+        margin: 0 0 0.75em 1em;
+        padding: 0 0.5em;
+        width: 14.667em;
+      }
+
+      .sidebar-signout {
+        flex: 0 0 auto;
+        margin: auto 1em 1em;
+      }
+
+      .sidebar-signout button {
+        box-sizing: border-box;
+        width: 100%;
+      }
+
+      .business-object-link:hover,
+      .page-link:hover {
+        background: #54407a;
+      }
+
+      .business-object-link[aria-current="page"] {
+        background: #ff674d;
+      }
+
+      .page-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35em;
+        list-style: none;
+        margin: 0.5em 0 1em 1em;
+        padding: 0;
+        width: 14.667em;
+      }
+
+      .page-link {
+        color: #ddd4e5;
+        line-height: 1.2;
+        padding: 0.75em 0.65em;
+      }
+
+      .page-link[aria-current="page"] {
+        background: #463356;
+        color: #ff795f;
+        font-weight: 700;
+      }
+
     </style>
   </head>
   <body>
     <main>
-      <p>Blackberry Analytics</p>
-      <h1>Power BI dashboard</h1>
-      <p>The Power BI report has not been configured yet.</p>
+      <div id="report-container">
+        <div id="report-viewport">
+          <iframe
+            id="powerbi-report-frame"
+            src="{{ embed_url }}"
+            title="BO{{ business_object }} {{ page_title }} Power BI report"
+            allowfullscreen
+          ></iframe>
+        </div>
+        <aside id="django-report-navigation" aria-label="Allowed business object pages">
+          <div class="nav-brand">
+            <strong>UK ROAD SAFETY</strong>
+            <span>Business objectives</span>
+          </div>
+          <p class="nav-heading">MODULES</p>
+          {% for section in navigation %}
+            <section>
+              <a
+                class="business-object-link"
+                href="{% url 'powerbi:bo-dashboard' business_object=section.business_object %}"
+                {% if section.business_object == business_object %}aria-current="page"{% endif %}
+              >{{ section.title }}</a>
+              {% if section.business_object == business_object %}
+                <ul class="page-list">
+                  {% for page_name, title in section.pages %}
+                    <li>
+                      <a
+                        class="page-link"
+                        href="{% url 'powerbi:bo-page-dashboard' business_object=section.business_object page_name=page_name %}"
+                        {% if page_name == current_page %}aria-current="page"{% endif %}
+                      >{{ title }}</a>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </section>
+          {% endfor %}
+          <form class="sidebar-signout" method="post" action="{% url 'powerbi:logout' %}">
+            {% csrf_token %}
+            <button type="submit">Sign out</button>
+          </form>
+        </aside>
+      </div>
     </main>
+    <script>
+      const reportContainer = document.getElementById("report-container");
+      const reportViewport = document.getElementById("report-viewport");
+      const djangoNavigation = document.getElementById("django-report-navigation");
+      const reportFrame = document.getElementById("powerbi-report-frame");
+      const reportPageWidth = 1480;
+      const reportPageHeight = 720;
+      const reportSidebarWidth = 200;
+      const reportContentWidth = 1280;
+
+      function alignNavigationOverlay() {
+        const scale = Math.min(
+          reportContainer.clientWidth / reportPageWidth,
+          reportContainer.clientHeight / reportPageHeight
+        );
+        const offsetX =
+          (reportContainer.clientWidth - reportPageWidth * scale) / 2;
+        const offsetY =
+          (reportContainer.clientHeight - reportPageHeight * scale) / 2;
+
+        reportViewport.style.left = `${offsetX + reportSidebarWidth * scale}px`;
+        reportViewport.style.top = `${offsetY}px`;
+        reportViewport.style.width = `${reportContentWidth}px`;
+        reportViewport.style.height = `${reportPageHeight}px`;
+        reportViewport.style.transform = `scale(${scale})`;
+        reportFrame.style.left = "0px";
+        reportFrame.style.transform = "none";
+        djangoNavigation.style.left = `${offsetX}px`;
+        djangoNavigation.style.top = `${offsetY}px`;
+        djangoNavigation.style.width = `${reportSidebarWidth}px`;
+        djangoNavigation.style.height = `${reportPageHeight}px`;
+        djangoNavigation.style.fontSize = "12px";
+        djangoNavigation.style.transform = `scale(${scale})`;
+      }
+
+      const sidebarScrollKey = "blackberry-powerbi-sidebar-scroll";
+      djangoNavigation.scrollTop =
+        Number(sessionStorage.getItem(sidebarScrollKey)) || 0;
+      djangoNavigation.addEventListener("scroll", () => {
+        sessionStorage.setItem(sidebarScrollKey, djangoNavigation.scrollTop);
+      });
+
+      if ("ResizeObserver" in window) {
+        new ResizeObserver(alignNavigationOverlay).observe(reportContainer);
+      } else {
+        window.addEventListener("resize", alignNavigationOverlay);
+      }
+      alignNavigationOverlay();
+    </script>
   </body>
 </html>

@@ -26,7 +26,11 @@ WSGI_APPLICATION = "blackberry_server.wsgi.application"
 ASGI_APPLICATION = "blackberry_server.asgi.application"
 
 INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
     "django.contrib.contenttypes",
+    "django.contrib.messages",
+    "django.contrib.sessions",
     "django.contrib.staticfiles",
     "api",
     "powerbi.apps.PowerbiConfig",
@@ -34,7 +38,12 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.gzip.GZipMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 TEMPLATES = [
@@ -42,7 +51,13 @@ TEMPLATES = [
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [],
         "APP_DIRS": True,
-        "OPTIONS": {},
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ]
+        },
     }
 ]
 DATABASES = {
@@ -60,6 +75,15 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+LOGIN_URL = "powerbi:login"
+LOGIN_REDIRECT_URL = "powerbi:dashboard"
+LOGOUT_REDIRECT_URL = "powerbi:login"
+
+# Lets the Power BI frame open its sign-in popup.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"
+POWERBI_EMBED_URL = os.environ.get("POWERBI_EMBED_URL", "").strip()
 
 AZURE_SQL_HOST = os.environ.get("AZURE_SQL_HOST", "dw-project-bg.database.windows.net")
 AZURE_SQL_DATABASE = os.environ.get("AZURE_SQL_DATABASE", "DW_RoadSafety")

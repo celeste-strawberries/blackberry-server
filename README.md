@@ -42,14 +42,14 @@ The PBIP model uses `BlackberryApiBaseUrl` (local default `http://127.0.0.1:8000
 | --- | --- | --- |
 | BO1 | `ML_BO1_KModes_Scored` | K-Modes and existing council archetype outputs |
 | BO2 | `ML_BO2_DBSCAN_Scored` | Existing hotspot tables and council risk score |
-| BO3 | `ML_BO3_ExtraTrees_Holdout` | API-backed SARIMA forecast in `Forecast_Monthly` |
+| BO3 | `ML_BO3_ExtraTrees_Holdout` | API-backed SARIMA forecast in `BO3_SARIMA_Forecast` |
 | BO4 | `ML_BO4_Ward_Clusters` | Existing Apriori association rules |
 | BO5 | `ML_BO5_XGBoost_Holdout` | Existing descriptive attendance pages |
 | All | `ML_Model_Metadata` | API-generated model-page titles and descriptions |
 
 These imported tables use the compact cached summary endpoints (not the row-level paged endpoints above), reducing the imported BO tables to chart-level groups. First use the corresponding BO page's **Refresh model output for Power BI** action. Then refresh the semantic model while the service is running. Choose **Anonymous** only for local debug. For a deployed HTTPS endpoint, update the Power Query parameter and configure **Basic** credentials in Power BI's data-source settings; credentials are not embedded in the report.
 
-The PBIP model's `Forecast_Monthly` partition now calls the SARIMA API and keeps the same table shape for existing visuals; SQL `dbo.Forecast_Monthly` is no longer required. The imported score table updates at semantic-model refresh, not on every slicer interaction. The SARIMA artifact must be retrained with `uv run --project . --no-sync python -m models.train_artifacts --bos 3` after new monthly data is loaded. A local endpoint is reachable only from Power BI Desktop on the same machine; Power BI Service needs a deployed, reachable HTTPS endpoint and suitable network/auth configuration. For production, deploy the WSGI app with environment-based settings, Python/ODBC versions matching the model artifact, and read-only Azure SQL identity. Do not set the DW source to Public to work around privacy checks.
+The PBIP model's `BO3_SARIMA_Forecast` partition calls the SARIMA API; SQL `dbo.Forecast_Monthly` is no longer required. The imported score table updates at semantic-model refresh, not on every slicer interaction. The SARIMA artifact must be retrained with `uv run --project . --no-sync python -m models.train_artifacts --bos 3` after new monthly data is loaded. A local endpoint is reachable only from Power BI Desktop on the same machine; Power BI Service needs a deployed, reachable HTTPS endpoint and suitable network/auth configuration. For production, deploy the WSGI app with environment-based settings, Python/ODBC versions matching the model artifact, and read-only Azure SQL identity. Do not set the DW source to Public to work around privacy checks.
 
 ## Deployment configuration
 
@@ -59,4 +59,26 @@ The default persistent summary cache uses Django's file-based backend at `.black
 
 ## Power BI web app
 
-The Django app entry is available at `/powerbi/`; it currently returns `503` with a setup message until a report embed is configured. Power BI **Publish to web** supports an iframe without Microsoft sign-in, but anyone on the internet can access the report and its underlying model data. For private reports where viewers should not need Microsoft accounts, use the **Embed for your customers (app owns data)** approach: the server authenticates with Microsoft Entra and issues short-lived embed tokens. Keep credentials on the server; production embedding requires Power BI Embedded, Premium, or Fabric capacity. No report URL or embedding credentials are configured yet.
+The Django viewer is available under `/powerbi/`. Create viewers in Django admin under Users. Choose each viewer's BO pages with a `Power BI user visibility` record.
+
+The Django viewer uses Power BI secure embed. No Entra app, client secret or capacity is needed.
+
+1. Open `POWER-BI\DjangoEmbed\RoadSafety_Embed.pbip` in Power BI Desktop and
+   confirm that it connects to the shared semantic model.
+2. Publish it as a **separate report** in Power BI Service; do not overwrite
+   the teacher-facing `RoadSafety_Integration` report.
+3. In the published embed report, choose File > Embed report > Website or
+   portal. Set `POWERBI_EMBED_URL=<link>` in `.env` to that report's secure
+   embed link.
+4. Restart Django and open `/powerbi/`.
+
+Django renders a user-specific sidebar with only the assigned BOs. It shows
+page links for the selected BO; choosing another BO switches to its pages
+without expanding every section or scrolling through all report pages. The
+separate embed report has no custom Power BI sidebar, so Django no longer crops
+or masks the iframe. The 1480×720 viewer scales proportionally to fit the
+window without cropping or page scrolling; browser-level zoom remains
+available. This is UI-only filtering, not report-level security or RLS; users
+with Power BI report access
+may still reach other report content outside this app. Viewers also sign in to
+Power BI, and the embed report must be shared with them there.
