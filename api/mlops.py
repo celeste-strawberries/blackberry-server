@@ -98,6 +98,7 @@ def build_mlops_snapshot(
     server_processing_ms: float,
     *,
     artifact_setting: str | None = None,
+    quality_checks: list[str] | None = None,
 ) -> dict[str, Any]:
     configuration = MODEL_INFO[business_object]
     artifact_path = Path(
@@ -149,7 +150,9 @@ def build_mlops_snapshot(
 
     source_rows = result.get("source_rows", 0)
     scored_rows = result.get("scored_rows", result.get("source_rows", 0))
-    unscored_rows = result.get("unscored_rows", max(source_rows - scored_rows, 0))
+    unscored_rows = result.get("unscored_rows")
+    if unscored_rows is None:
+        unscored_rows = max(source_rows - scored_rows, 0)
     if not source_rows:
         data_status = "No rows"
     elif unscored_rows:
@@ -164,19 +167,33 @@ def build_mlops_snapshot(
         "best_parameters",
         metadata.get("notebook_parameters", {"k": artifact.get("k")} if artifact.get("k") else {}),
     )
+    if not training_parameters and isinstance(metadata.get("series"), dict):
+        series_parameters = {}
+        for series_name, series_metadata in metadata["series"].items():
+            if isinstance(series_metadata, dict):
+                parameters = {
+                    key: series_metadata[key]
+                    for key in ("order", "seasonal_order")
+                    if key in series_metadata
+                }
+                if parameters:
+                    series_parameters[series_name] = parameters
+        training_parameters = series_parameters
     artifact_name = artifact_path.name
     source_year_range = (
         f"{min(training_years)}–{max(training_years)}"
         if isinstance(training_years, list) and training_years
         else training_years
     )
-    data_checks = list(QUALITY_CHECKS[business_object])
+    data_checks = list(
+        QUALITY_CHECKS[business_object] if quality_checks is None else quality_checks
+    )
     data_checks.extend(result.get("data_quality_checks", []))
 
     return {
         "data": {
-            "status": data_status,
-            "source": "Azure DW_RoadSafety (read-only)",
+            "status": result.get("data_status", data_status),
+            "source": result.get("data_source", "Azure DW_RoadSafety (read-only)"),
             "source_rows": source_rows,
             "scored_rows": scored_rows,
             "unscored_rows": unscored_rows,

@@ -238,8 +238,8 @@
                 <td><span class="status-pill {% if model.compatibility == 'Match' %}good{% else %}warn{% endif %}">{{ model.compatibility }}</span></td>
                 <td><span class="status-pill {% if model.ready %}good{% else %}warn{% endif %}"><span class="status-dot"></span>{% if model.ready %}Ready{% else %}Review{% endif %}</span></td>
                 <td><div class="table-actions">
-                  {% if model.api_route %}
-                  <a class="run-action" href="{{ model.api_route }}" aria-label="Run BO3 SARIMA forecast">Run forecast</a>
+                  {% if model.details_url %}
+                  <a href="{{ model.details_url }}">Details</a><a class="run-action" href="{{ model.run_url }}" aria-label="{{ model.run_aria_label }}">{{ model.run_label }}</a>
                   {% else %}
                   <a href="/test/{{ model.business_object }}/">Details</a><a class="run-action" href="/test/{{ model.business_object }}/?run=1" aria-label="Run BO{{ model.business_object }} scoring test">Run test</a>
                   {% endif %}

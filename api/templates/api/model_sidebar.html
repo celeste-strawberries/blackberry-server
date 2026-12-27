@@ -22,7 +22,11 @@
           <span class="nav-icon">{% include "api/model_icon.html" with business_object=page.business_object %}</span>
           <span><strong>{{ page.menu_label }}</strong><small>{{ page.menu_description }}</small></span>
         </a>
-        <a class="quick-run" href="/test/{{ page.business_object }}/?run=1" aria-label="Run BO{{ page.business_object }} test">Run</a>
+        {% if is_sarima and page.business_object == 3 %}
+          <a class="quick-run" href="/test/3/sarima/?run=1" aria-label="Run BO3 SARIMA forecast">Forecast</a>
+        {% else %}
+          <a class="quick-run" href="/test/{{ page.business_object }}/?run=1" aria-label="Run BO{{ page.business_object }} test">Run</a>
+        {% endif %}
       </div>
     {% endfor %}
     </nav>
@@ -34,10 +38,10 @@
       <a href="#business-objects">Model options</a>
       <a href="#lifecycle">MLOps lifecycle</a>
     {% else %}
-      <a href="#run-test">Run test</a>
-      <a href="#performance">Performance</a>
+      <a href="#run-test">{% if is_sarima %}Run forecast{% else %}Run test{% endif %}</a>
+      <a href="#performance">{% if is_sarima %}Forecast performance{% else %}Performance{% endif %}</a>
       <a href="#mlops-lifecycle">MLOps status</a>
-      <a href="#scored-rows">Scored rows</a>
+      <a href="#scored-rows">{% if is_sarima %}Forecast rows{% else %}Scored rows{% endif %}</a>
     {% endif %}
     </nav>
 

@@ -152,33 +152,35 @@
   {% include "api/model_sidebar.html" %}
   <div class="main-content">
     <header class="topbar">
-      <span>Local test bench / <strong>BO{{ business_object }}</strong></span>
+      <span>Local test bench / <strong>{% if is_sarima %}BO3 · SARIMA{% else %}BO{{ business_object }}{% endif %}</strong></span>
       <a href="/test/">Overview</a>
     </header>
 <main>
-  <p class="page-kicker">Business objective {{ business_object }} · Model test</p>
+  <p class="page-kicker">{% if is_sarima %}BO3 · SARIMA forecast · Model details{% else %}Business objective {{ business_object }} · Model test{% endif %}</p>
   <h1>{{ title }}</h1>
   <p>{{ description }}</p>
 
   <section class="panel" id="run-test">
-    <h2>Run against Azure DW</h2>
-    <p class="muted">This local-only test page uses the DW configuration on the server. Credentials stay server-side; predictions are not stored. Timing includes the DW request, model scoring, and lifecycle snapshot.</p>
+    <h2>{% if is_sarima %}Generate a SARIMA forecast{% else %}Run against Azure DW{% endif %}</h2>
+    <p class="muted">{% if is_sarima %}This local-only forecast uses the saved monthly KSI and collision histories in the SARIMA artifact. It does not query Azure DW or retrain the model.{% else %}This local-only test page uses the DW configuration on the server. Credentials stay server-side; predictions are not stored. Timing includes the DW request, model scoring, and lifecycle snapshot.{% endif %}</p>
     <form id="test-form" class="controls">
       {% csrf_token %}
-      <label>Page <input id="page" type="number" min="1" max="1000000" value="1"></label>
-      <label>Rows per page <input id="page-size" type="number" min="1" max="{{ max_page_size }}" value="100"></label>
-      {% if has_year_filters %}
-        <label>From year <input id="from-year" type="number" min="1900" max="2100" value="2020"></label>
-        <label>To year <input id="to-year" type="number" min="1900" max="2100" value="{{ current_year }}"></label>
+      {% if not is_sarima %}
+        <label>Page <input id="page" type="number" min="1" max="1000000" value="1"></label>
+        <label>Rows per page <input id="page-size" type="number" min="1" max="{{ max_page_size }}" value="100"></label>
+        {% if has_year_filters %}
+          <label>From year <input id="from-year" type="number" min="1900" max="2100" value="2020"></label>
+          <label>To year <input id="to-year" type="number" min="1900" max="2100" value="{{ current_year }}"></label>
+        {% endif %}
       {% endif %}
-      <button id="run-button" type="submit">Run model test</button>
-      <button id="cache-button" type="button">Refresh model output for Power BI</button>
+      <button id="run-button" type="submit">{% if is_sarima %}Run forecast{% else %}Run model test{% endif %}</button>
+      {% if not is_sarima %}<button id="cache-button" type="button">Refresh model output for Power BI</button>{% endif %}
     </form>
-    <div id="status" class="status" role="status" aria-live="polite">Run a test page or refresh this model's compact Power BI output from Azure.</div>
+    <div id="status" class="status" role="status" aria-live="polite">{% if is_sarima %}Run the saved SARIMA model to see its historical validation and 12-month forecast.{% else %}Run a test page or refresh this model's compact Power BI output from Azure.{% endif %}</div>
   </section>
 
   <section class="panel" id="performance">
-    <h2>Performance</h2>
+    <h2>{% if is_sarima %}Forecast performance{% else %}Performance{% endif %}</h2>
     <div id="summary" class="summary"></div>
     <h2>Model metrics and response details</h2>
     <pre id="metrics">No response yet.</pre>
@@ -186,13 +188,13 @@
 
   <section class="panel" id="mlops-lifecycle">
     <h2>MLOps lifecycle</h2>
-    <p class="muted">Live status for data, training, tracking, packaging, deployment, monitoring, drift, and retraining. This test only scores with the existing model; it does not train or write predictions to the DW.</p>
-    <div id="mlops-grid" class="lifecycle-grid muted">Run a model test to load its artifact and lifecycle status.</div>
+    <p class="muted">{% if is_sarima %}Artifact metadata, training history, validation metrics, runtime compatibility, and deployment details. Forecasting uses the existing model and does not write predictions to the DW.{% else %}Live status for data, training, tracking, packaging, deployment, monitoring, drift, and retraining. This test only scores with the existing model; it does not train or write predictions to the DW.{% endif %}</p>
+    <div id="mlops-grid" class="lifecycle-grid muted">{% if initial_mlops_error %}SARIMA artifact unavailable: {{ initial_mlops_error }}{% elif is_sarima %}Loading artifact details…{% else %}Run a model test to load its artifact and lifecycle status.{% endif %}</div>
   </section>
 
   <section class="panel" id="scored-rows">
-    <h2>Scored rows</h2>
-    <div id="results" class="muted">No results yet.</div>
+    <h2>{% if is_sarima %}History and forecast rows{% else %}Scored rows{% endif %}</h2>
+    <div id="results" class="muted">{% if is_sarima %}Run the forecast to display fitted history, holdout backtests, and future predictions.{% else %}No results yet.{% endif %}</div>
   </section>
 </main>
 </div>
@@ -293,7 +295,7 @@
 
   function setBusy(isBusy) {
     button.disabled = isBusy;
-    cacheButton.disabled = isBusy;
+    if (cacheButton) cacheButton.disabled = isBusy;
   }
 
   function renderResponse(payload, elapsed) {
@@ -301,7 +303,10 @@
     document.getElementById("summary").replaceChildren();
     addStat("Response time", `${elapsed} ms`, "response-time");
     addStat("Algorithm", payload.algorithm || "Model");
-    addStat("DW rows", payload.source_rows ?? rows.length);
+    addStat(
+      config.model_kind === "sarima" ? "Training observations" : "DW rows",
+      payload.source_rows ?? rows.length
+    );
     addStat("Scored rows", payload.scored_rows ?? rows.length);
     if (payload.unscored_rows !== undefined) addStat("Unscored rows", payload.unscored_rows);
     if (payload.next_page !== undefined) addStat("Next page", payload.next_page ?? "None");
@@ -373,8 +378,18 @@
     return url;
   }
 
+  if (config.initial_mlops) renderMLOps(config.initial_mlops);
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (config.model_kind === "sarima") {
+      runRequest(
+        new URL("/test/run/3/sarima/", window.location.origin),
+        "GET",
+        "Generating SARIMA forecasts"
+      );
+      return;
+    }
     const url = new URL(`/test/run/${config.business_object}/`, window.location.origin);
     if ([1, 2, 4, 5].includes(config.business_object)) {
       url.searchParams.set("page", document.getElementById("page").value);
@@ -384,11 +399,13 @@
     runRequest(url, "GET", "Requesting DW rows and scoring them");
   });
 
-  cacheButton.addEventListener("click", () => {
-    const url = new URL(`/test/cache/refresh/${config.business_object}/`, window.location.origin);
-    addYearRange(url);
-    runRequest(url, "POST", "Scoring all required DW rows and refreshing the Power BI output");
-  });
+  if (cacheButton) {
+    cacheButton.addEventListener("click", () => {
+      const url = new URL(`/test/cache/refresh/${config.business_object}/`, window.location.origin);
+      addYearRange(url);
+      runRequest(url, "POST", "Scoring all required DW rows and refreshing the Power BI output");
+    });
+  }
 
   if (new URLSearchParams(window.location.search).get("run") === "1") {
     window.history.replaceState({}, "", window.location.pathname);

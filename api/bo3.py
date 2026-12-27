@@ -192,6 +192,9 @@ def forecast_bo3_sarima() -> dict[str, Any]:
         "forecast_horizon": horizon,
         "source_rows": source_rows,
         "scored_rows": horizon * 2,
+        "unscored_rows": 0,
+        "data_status": "SARIMA history validated and forecast generated",
+        "data_source": "Saved monthly history in the BO3 SARIMA artifact",
         "data_quality_checks": [
             "Both fitted series have contiguous monthly history.",
             "The artifact was trained with the runtime statsmodels version.",

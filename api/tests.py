@@ -174,7 +174,8 @@ class ApiEndpointTests(SimpleTestCase):
         self.assertContains(response, "Present and runtime-matched")
         self.assertContains(response, "BO3 · SARIMA forecast")
         self.assertContains(response, "bo3_sarima.pkl")
-        self.assertContains(response, "/api/v1/bo3/sarima-forecast/")
+        self.assertContains(response, "/test/3/sarima/")
+        self.assertContains(response, "/test/3/sarima/?run=1")
         self.assertContains(response, "Current system state")
         self.assertContains(response, "MLOps lifecycle")
         self.assertContains(response, "/test/5/?run=1")
@@ -195,6 +196,60 @@ class ApiEndpointTests(SimpleTestCase):
             3, {}, 0.0, artifact_setting="BO3_SARIMA_MODEL_PATH"
         )
         self.assertEqual(self.client.get("/").status_code, 302)
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.build_mlops_snapshot")
+    def test_sarima_details_page_uses_the_shared_model_test_layout(self, build_snapshot):
+        build_snapshot.return_value = {
+            "training": {"model": "BO3 SARIMA monthly forecast"},
+            "deployment": {},
+            "packaging": {"file": "bo3_sarima.pkl"},
+        }
+
+        response = self.client.get("/test/3/sarima/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Generate a SARIMA forecast")
+        self.assertContains(response, "BO3 SARIMA monthly forecast")
+        self.assertContains(response, "bo3_sarima.pkl")
+        self.assertContains(response, "/test/run/3/sarima/")
+        self.assertNotContains(response, 'id="cache-button"')
+        self.assertNotContains(response, 'id="from-year"')
+        build_snapshot.assert_called_once()
+        self.assertEqual(
+            build_snapshot.call_args.kwargs["artifact_setting"],
+            "BO3_SARIMA_MODEL_PATH",
+        )
+
+    @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
+    @patch("api.views.build_mlops_snapshot", return_value={"monitoring": {}})
+    @patch(
+        "api.views.forecast_bo3_sarima",
+        return_value={
+            "algorithm": "Seasonal ARIMA",
+            "source_rows": 6,
+            "scored_rows": 24,
+            "unscored_rows": 0,
+            "results": [],
+        },
+    )
+    def test_sarima_details_page_can_run_the_forecast(
+        self, forecast, build_snapshot
+    ):
+        response = self.client.get("/test/run/3/sarima/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["algorithm"], "Seasonal ARIMA")
+        self.assertIn("mlops", response.json())
+        forecast.assert_called_once_with()
+        self.assertEqual(
+            build_snapshot.call_args.kwargs["artifact_setting"],
+            "BO3_SARIMA_MODEL_PATH",
+        )
+
+    @override_settings(DEBUG=False)
+    def test_sarima_details_page_is_disabled_outside_debug_mode(self):
+        self.assertEqual(self.client.get("/test/3/sarima/").status_code, 404)
 
     @override_settings(DEBUG=True, API_USERNAME="", API_PASSWORD="")
     @patch("api.views.build_mlops_snapshot")

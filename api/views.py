@@ -117,6 +117,83 @@ def model_test_request(request: HttpRequest, business_object: int) -> JsonRespon
 
 
 @require_GET
+def model_sarima_page(request: HttpRequest) -> HttpResponse:
+    if not _is_local_test_request(request):
+        raise Http404
+
+    initial_result = {
+        "data_status": "Model artifact available; forecast not yet run",
+        "data_source": "Saved monthly history in the BO3 SARIMA artifact",
+        "source_rows": 0,
+        "scored_rows": 0,
+        "unscored_rows": 0,
+        "data_quality_checks": [
+            "The artifact records monthly training history and holdout metrics.",
+            "Runtime statsmodels compatibility is checked before forecasting.",
+        ],
+    }
+    initial_mlops = None
+    initial_error = None
+    try:
+        initial_mlops = build_mlops_snapshot(
+            3,
+            initial_result,
+            0.0,
+            artifact_setting="BO3_SARIMA_MODEL_PATH",
+            quality_checks=[],
+        )
+        initial_mlops["training"]["method"] = "models.train_artifacts.train_bo3_sarima"
+        initial_mlops["deployment"]["test_route"] = (
+            "/test/3/sarima/ and /test/run/3/sarima/"
+        )
+        initial_mlops["deployment"]["json_api"] = "/api/v1/bo3/sarima-forecast/"
+    except FileNotFoundError as error:
+        initial_error = str(error)
+
+    return render(
+        request,
+        "api/model_test.html",
+        {
+            "business_object": 3,
+            "title": "BO3 · SARIMA forecast",
+            "description": "Seasonal ARIMA forecasts for monthly KSI and collision counts.",
+            "has_year_filters": False,
+            "current_year": date.today().year,
+            "max_page_size": settings.MAX_PAGE_SIZE,
+            "is_dashboard": False,
+            "is_sarima": True,
+            "initial_mlops_error": initial_error,
+            "nav_pages": [
+                {"business_object": number, **page_configuration}
+                for number, page_configuration in MODEL_PAGE_CONFIGS.items()
+            ],
+            "page_config": {
+                "business_object": 3,
+                "has_year_filters": False,
+                "model_kind": "sarima",
+                "initial_mlops": initial_mlops,
+            },
+        },
+    )
+
+
+@require_GET
+def model_sarima_request(request: HttpRequest) -> JsonResponse:
+    if not _is_local_test_request(request):
+        raise Http404
+    return _run_model_request(
+        request,
+        3,
+        forecast_bo3_sarima,
+        authorized=True,
+        include_error_details=True,
+        include_mlops=True,
+        mlops_artifact_setting="BO3_SARIMA_MODEL_PATH",
+        mlops_quality_checks=[],
+    )
+
+
+@require_GET
 def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok", "service": "blackberry-server"})
 
@@ -136,7 +213,10 @@ def model_test_dashboard(request: HttpRequest) -> HttpResponse:
                     {
                         "menu_label": "BO3 · SARIMA forecast",
                         "description": "12-month KSI and collision forecasts",
-                        "api_route": "/api/v1/bo3/sarima-forecast/",
+                        "details_url": "/test/3/sarima/",
+                        "run_url": "/test/3/sarima/?run=1",
+                        "run_label": "Run forecast",
+                        "run_aria_label": "Run BO3 SARIMA forecast",
                     },
                     "BO3_SARIMA_MODEL_PATH",
                 )
@@ -236,6 +316,9 @@ def _run_model_request(
     authorized: bool = False,
     include_error_details: bool = False,
     include_mlops: bool = False,
+    *,
+    mlops_artifact_setting: str | None = None,
+    mlops_quality_checks: list[str] | None = None,
 ) -> JsonResponse:
     if not authorized:
         auth_error = _authorization_error(request, business_object)
@@ -245,7 +328,16 @@ def _run_model_request(
         started_at = perf_counter()
         result = operation()
         if include_mlops:
-            lifecycle = build_mlops_snapshot(business_object, result.copy(), 0.0)
+            if mlops_artifact_setting is None:
+                lifecycle = build_mlops_snapshot(business_object, result.copy(), 0.0)
+            else:
+                lifecycle = build_mlops_snapshot(
+                    business_object,
+                    result.copy(),
+                    0.0,
+                    artifact_setting=mlops_artifact_setting,
+                    quality_checks=mlops_quality_checks,
+                )
             lifecycle["monitoring"]["server_processing_ms"] = round(
                 (perf_counter() - started_at) * 1000, 1
             )
